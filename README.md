@@ -32,7 +32,8 @@ browser.
 - [Contributor instructions](docs/instructions.md): who may change what, and
   the issue → branch → pull request process.
 - [Instructions for Claude](docs/CLAUDE.md).
-- [Brainstorming](docs/brainstorming.md): ideas not built yet.
+- [Brainstorming](docs/brainstorming.md): ideas not built yet;
+  [abandoned ideas](docs/abandoned_ideas.md): ideas dropped, and why.
 - [Developer docs](docs/dev_docs.md): development process, with design
   philosophy, design process, code explanations and update notes in
   [docs/DevDocs](docs/DevDocs).

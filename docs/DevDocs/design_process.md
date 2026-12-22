@@ -4,6 +4,10 @@ How features are designed and checked, followed by a record of the main design
 decisions so far and the measurements behind them. Add to the record whenever a
 decision is made that a future developer would otherwise have to rediscover.
 
+Ideas that were dropped without being built are not recorded here: they are in
+[abandoned_ideas.md](../abandoned_ideas.md), each with the reason. Ideas not
+yet built are in [brainstorming.md](../brainstorming.md).
+
 ## How a feature is designed
 
 1. **Pin down the request.** What should the user be able to do, and what would

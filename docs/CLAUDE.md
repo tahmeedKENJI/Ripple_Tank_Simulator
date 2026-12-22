@@ -56,9 +56,12 @@ follow [instructions.md](instructions.md).
      [DevDocs/design_process.md](DevDocs/design_process.md);
    - an entry in [DevDocs/update_notes.md](DevDocs/update_notes.md) for each
      stable push;
-   - if the change implements (or rejects) an idea in
+   - if the change implements an idea in
      [brainstorming.md](brainstorming.md), remove it from there. New ideas
-     worth keeping go into that file.
+     worth keeping go into that file;
+   - if an idea is rejected, move it to
+     [abandoned_ideas.md](abandoned_ideas.md) with its title and the reason
+     for abandonment (not into the design process).
 6. **Commit and push** to `development_claude`.
 
 ## Housekeeping

@@ -9,9 +9,20 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-22: Abandoned ideas file (`development_claude`)
+
+Commit "Docs: abandoned ideas file".
+
+- New [docs/abandoned_ideas.md](../abandoned_ideas.md): each dropped idea
+  with its title and reason for abandonment. Seeded with the spectrum view.
+- Rejected ideas now move there from brainstorming instead of going into the
+  design process, which links to it. Updated `brainstorming.md`,
+  `dev_docs.md`, `CLAUDE.md`, the design process and the README.
+- Documentation only; no code changed.
+
 ### 2026-12-22: Brainstorming file (`development_claude`)
 
-Commit "Docs: brainstorming file for ideas not built yet".
+Commit `6778e73` "Docs: brainstorming file for ideas not built yet".
 
 - New [docs/brainstorming.md](../brainstorming.md): ideas for workspaces,
   sources, analysis, obstacles, the Doppler Zone and the simulation, each with

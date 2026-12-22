@@ -34,7 +34,9 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 5. **Document.** Update the user manual, the matching per-file documents in
    the code explanations, the design process record and the update notes in
    the same push. If the change implements an idea from
-   [brainstorming.md](brainstorming.md), remove it from there.
+   [brainstorming.md](brainstorming.md), remove it from there; if an idea is
+   rejected, move it to [abandoned_ideas.md](abandoned_ideas.md) with the
+   reason.
 6. **Push.** To `development_claude` (Claude) or to an issue branch with a pull
    request (other contributors).
 7. **Release.** The owner merges `development_claude` into `main` when a set of

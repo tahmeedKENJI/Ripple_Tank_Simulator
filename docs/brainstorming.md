@@ -12,8 +12,9 @@ promise or a plan: it is a place to keep ideas so they are not lost.
   [code explanations](DevDocs/code_explanations/README.md), the
   [design process](DevDocs/design_process.md) and the
   [update notes](DevDocs/update_notes.md), like every other feature.
-- If an idea is tried and rejected, remove it as well, and record why in the
-  design process, so it is not proposed again without new reasons.
+- If an idea is rejected, move it to [abandoned_ideas.md](abandoned_ideas.md)
+  with its title and the reason for abandonment, so it is not proposed again
+  without new reasons.
 - Each idea has a rough size: **S** (an afternoon), **M** (a focused session),
   **L** (several sessions or a new subsystem). The notes on how to build it
   are a starting point, not a design.
@@ -112,8 +113,8 @@ feedback loops or simple active noise cancellation.
 ### Measured frequency readout (S)
 
 A live "measured frequency" number for each receiver, so a Doppler shift is
-visible at a glance. (A full spectrum view was turned down earlier; this is a
-single number.)
+visible at a glance. (A full spectrum view was turned down earlier, see
+[abandoned_ideas.md](abandoned_ideas.md); this is a single number.)
 
 - Zero-crossing frequency over the last few periods, from the recorder, as the
   test harnesses already do.
