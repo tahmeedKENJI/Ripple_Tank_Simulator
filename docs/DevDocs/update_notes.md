@@ -9,9 +9,23 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-22: Code explanations split per file (`development_claude`)
+
+Commit: "Docs: code explanations as an overview plus one document per file".
+
+- Replaced `DevDocs/code_explanations.md` with the folder
+  [`DevDocs/code_explanations/`](code_explanations/README.md): an overview
+  (architecture, load order, the `RT` namespace, units, data flow, the frame
+  loop, a checklist for new object types) and one detailed document per source
+  file, mirroring the source tree.
+- Updated the links in `dev_docs.md`, `CLAUDE.md` and `design_process.md`.
+- No code changes.
+- Verified: every relative link and anchor resolves; descriptions checked
+  against the code.
+
 ### 2026-12-22: Documentation (`development_claude`)
 
-Commit: "Add documentation: user manual, contributor rules, developer docs".
+Commit `1606747`: "Add documentation: user manual, contributor rules, developer docs".
 
 - Added `docs/`: the [user manual](../USER_MANUAL.md),
   [contributor instructions](../instructions.md), [Claude's

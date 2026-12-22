@@ -35,7 +35,7 @@ follow [instructions.md](instructions.md).
    otherwise choose sensible defaults and say what you chose.
 2. **Design** within the existing patterns (see
    [DevDocs/design_philosophy.md](DevDocs/design_philosophy.md) and
-   [DevDocs/code_explanations.md](DevDocs/code_explanations.md)).
+   [DevDocs/code_explanations/](DevDocs/code_explanations/README.md)).
 3. **Implement** in small, readable changes. No new dependencies or build
    steps without the owner's agreement.
 4. **Verify** before pushing:
@@ -49,7 +49,9 @@ follow [instructions.md](instructions.md).
    - Say plainly what was and was not verified.
 5. **Document** in the same push:
    - every visible feature in [USER_MANUAL.md](USER_MANUAL.md);
-   - code changes in [DevDocs/code_explanations.md](DevDocs/code_explanations.md);
+   - code changes in the matching per-file document under
+     [DevDocs/code_explanations/](DevDocs/code_explanations/README.md) (and its
+     overview, if the architecture changed);
    - design decisions and measurements in
      [DevDocs/design_process.md](DevDocs/design_process.md);
    - an entry in [DevDocs/update_notes.md](DevDocs/update_notes.md) for each

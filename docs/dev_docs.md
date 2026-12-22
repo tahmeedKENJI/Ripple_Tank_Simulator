@@ -10,7 +10,7 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 |---|---|
 | [DevDocs/design_philosophy.md](DevDocs/design_philosophy.md) | The principles behind the design: physics first, no build step, readable interface, measured claims. |
 | [DevDocs/design_process.md](DevDocs/design_process.md) | How features are designed and checked, and the record of the major design decisions with their measurements. |
-| [DevDocs/code_explanations.md](DevDocs/code_explanations.md) | A walkthrough of the code: file layout, data flow, the solver, sources, rendering, the scope, the interface and saved state. |
+| [DevDocs/code_explanations/](DevDocs/code_explanations/README.md) | The code, explained: an [overview](DevDocs/code_explanations/README.md) (architecture, load order, data flow, the frame loop), then one detailed document per source file, in a folder tree that mirrors the source tree. |
 | [DevDocs/update_notes.md](DevDocs/update_notes.md) | Notes for every stable pushed commit, newest first. |
 
 ## Repository and branches
@@ -26,12 +26,13 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 1. **Request.** A change starts as a request from the owner, or as an issue
    from another contributor.
 2. **Design.** Fit the change into the existing structure (see
-   [code_explanations](DevDocs/code_explanations.md)). For physics, decide
+   [code explanations](DevDocs/code_explanations/README.md)). For physics, decide
    first how it will be measured.
 3. **Build.** Small, readable changes; plain scripts; no new dependencies.
 4. **Verify.** See *Testing* below. Fix anything that fails, then check again.
-5. **Document.** Update the user manual, the code explanations, the design
-   process record and the update notes in the same push.
+5. **Document.** Update the user manual, the matching per-file documents in
+   the code explanations, the design process record and the update notes in
+   the same push.
 6. **Push.** To `development_claude` (Claude) or to an issue branch with a pull
    request (other contributors).
 7. **Release.** The owner merges `development_claude` into `main` when a set of

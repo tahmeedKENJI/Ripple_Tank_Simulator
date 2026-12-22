@@ -13,7 +13,7 @@ decision is made that a future developer would otherwise have to rediscover.
    a type in `objects.js` (defaults, geometry, emitters, handles, hit test,
    schema), drawing in `render2d.js` (and `render3d.js` if it shows in 3D), a
    tool button and key, a preset if it deserves a demo, and the docs. See
-   [code_explanations.md](code_explanations.md).
+   [the code explanations](code_explanations/README.md).
 3. **Decide how to measure it** before building it, for anything physical:
    which quantity, compared with what theory or reference run, and what counts
    as good enough.

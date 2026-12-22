@@ -1,0 +1,49 @@
+# js/ui/presets.js
+
+[← Overview](../../README.md)
+
+## Purpose
+
+Ready-made tank layouts for the **Load preset…** menu. Each preset is a small
+recipe that returns fresh object records.
+
+## Exports
+
+`RT.presets`: `{ key: { label, tank?, build(W, H) } }`.
+
+| Field | Meaning |
+|---|---|
+| `label` | Text in the menu. |
+| `tank` | Optional `[W, H]` in mm; the app resizes the tank to it first. Without it the size is kept. |
+| `build(W, H)` | Returns an array of new records (made with `RT.objects.create`), laid out for the tank size. |
+
+`app.loadPreset(key)` clears the tank (resetting the name counters), resizes,
+adds the records, deselects and resets the waves. The menu lists presets in
+object-key order.
+
+## The presets
+
+| Key | Label | Tank | Contents |
+|---|---|---|---|
+| `double-slit` | Double slit | 400 × 250 | Full-span line source (20 Hz); three wall segments leaving two 10 mm slits 40 mm apart; R1; a 32-element receiver array in image mode across the fringes. |
+| `two-sources` | Two-source interference | 400 × 250 | Two 15 Hz point sources 40 mm apart; two receivers. |
+| `plane-refraction` | Plane-wave refraction (Snell) | 520 × 320 | Full-span line source (15 Hz); a refractive box (*n* = 1.6) tilted 25°; receivers before and inside. |
+| `headlight` | Parabolic headlight | 400 × 250 | Headlight (20 Hz, f = 10, aperture 90); receivers on and off axis. |
+| `laser` | Laser through a glass block | 520 × 320 | Laser (30 Hz, 50 mm) tilted −25°; refractive slab (*n* = 1.5); R1; a 24-element image-mode receiver array across the exit beam. |
+| `lens` | Lens focusing | 400 × 250 | Full-span line source (20 Hz); refractive lens (aperture 150, thickness 44, *n* = 1.5); receivers at and beside the focus. |
+| `mirror` | Parabolic mirror | 400 × 250 | 190 mm line source (20 Hz); reflective parabola (f = 40) facing it; receivers at the focus and nearer. |
+| `phased-array` | Phased array (steered) | 400 × 250 | 13-element array steered 25°; R1; a 12-element stacked receiver array. |
+| `sandbox` | Obstacle sandbox | 400 × 250 | Point source (18 Hz); opaque box, reflective circle, refractive box (*n* = 1.8, 20°); two receivers. |
+| `fdm` | Multi-tone (FDM) | 400 × 250 | Full-span line source with tones 12, 20 and 30 Hz; a double slit; R1; a 24-element image-mode receiver array. |
+| `empty` | Empty tank (keep size) | kept | Nothing. |
+
+The helper `C(...)` is shorthand for `RT.objects.create`. Options such as
+`angleDeg`, `material`, `tones` and type parameters are passed straight
+through.
+
+## Adding a preset
+
+1. Add an entry; give it a `tank` size if the layout depends on it.
+2. Lay objects out relative to `W` and `H` where it makes sense.
+3. Check it in both themes and let it run long enough to see the effect.
+4. List it in the user manual.
