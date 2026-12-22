@@ -16,7 +16,9 @@ this file holds every function that interprets those records:
 - **saving and restoring** records.
 
 It reads `RT.const`, `RT.theme` and the `RT.Simulation` arrays; it never touches
-the DOM.
+the DOM. Doppler Zone paths are a type here too, but their geometry and motion
+live in [paths.js](paths.js.md); the functions below delegate to `RT.paths`
+for them.
 
 ## Exports
 
@@ -27,7 +29,7 @@ the DOM.
 | `RT.signal(src, t, only)` | A source's drive at time t. |
 | `RT.tonesOf(src)` | A source's tones, main tone first. |
 | `RT.MAX_TONES` | 8 extra tones per source. |
-| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY` |
+| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, syncPathKind, blob, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY` |
 
 ## Records
 
@@ -39,7 +41,7 @@ the DOM.
 |---|---|
 | `id` | Unique number (also keys the waveform recorder). |
 | `type` | Key in `TYPES`. |
-| `kind` | `'source'`, `'receiver'` or `'obstacle'`. |
+| `kind` | `'source'`, `'receiver'` or `'obstacle'`; for paths, `'source'`, `'receiver'` or `'path'` depending on what they carry. |
 | `name` | S1…, R1…, or "Box 1" style for obstacles. Editable. |
 | `x`, `y` | Pivot position in cells. |
 | `angle` | Radians. |
@@ -63,6 +65,7 @@ the DOM.
 | `box` | obstacle | `w` 60, `h` 40 |
 | `circle` | obstacle | `r` 25 |
 | `lens` | obstacle | `aperture` 110, `thickness` 34 |
+| `path` | path / source / receiver | Shape: `shape` `'line'`/`'circle'`/`'pen'`/`'free'`, `pts`, `r`, `anchors`, `closed` (see [paths.js](paths.js.md)). Carrier: `carries` `'none'`/`'source'`/`'receiver'`, `motion` `'constant'`/`'accel'`, `speed` 100 (mm/s), `accel` 50 (mm/s²), `replay` `'sweep'`/`'oscillate'`, `direction` `'forward'`/`'reverse'`, plus every source field. |
 
 Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
 (degrees), `wave` `'sine'` / `'pulse'`, `repeat` 1 (s), `tones` [] (each
@@ -71,20 +74,25 @@ Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
 ## Creating, naming, colouring
 
 - **Counters**: one per kind for sources and receivers (S1, S2… share one
-  counter), one per shape for obstacles. `resetCounters()` restarts them
-  (used by Clear tank).
+  counter), one per shape for obstacles, and one for paths ("Path 1",
+  whatever they carry). `resetCounters()` restarts them (used by Clear tank).
+- **`syncPathKind(o)`**: sets a path's `kind` from `carries`. When a path
+  starts carrying a source or receiver it takes the next colour in that
+  sequence (advancing the S or R counter); carrying nothing, it loses its
+  colour. Called by `create()` and by `app.objectChanged()`.
 - **`create(type, x, y, opts)`**: new record with the next id, a name, a
   colour, kind-specific fields, then `opts` merged over the top
   (`opts.angleDeg` is converted to `angle`). Each source gets its **own copy**
   of `tones` (a shared default array once leaked edits between sources).
 - **`clone(o)`**: deep copy with a new id and name.
 - **`recolor(objects)`**: reassigns colours from the current palette after a
-  theme change.
+  theme change (sources and receivers, including path carriers).
 - **`exportCounters()` / `importCounters(s, objects)`**: save and restore the
   counters and next id; the next id is kept above every existing id.
 - **`restore(saved)`**: rebuilds a saved record: `create()` with the saved
   fields over fresh defaults (so old saves gain new fields), keeping the saved
-  id; returns `null` for unknown types or missing coordinates.
+  id and colour index; a path's kind is recomputed from what it carries.
+  Returns `null` for unknown types or missing coordinates.
 
 ## Signals
 
@@ -143,7 +151,7 @@ gain, and optionally the single tone it carries.
 
 ### Building blocks
 
-- **`blob(sim, px, py)`**: a Gaussian patch (σ = 1 cell, radius 2.5) at a point,
+- **`blob(sim, px, py)`** (exported for moving sources): a Gaussian patch (σ = 1 cell, radius 2.5) at a point,
   weights normalised to sum to 1.
 - **`strip(sim, o, off, L)`**: a strip along local y at local x = `off`,
   Gaussian across (σ = 1), length L, with sin² tapered ends over up to 12 mm
@@ -160,6 +168,7 @@ gain, and optionally the single tone it carries.
 | `point`, `headlight` | One blob at the pivot, `gain = POINT_GAIN` (1.5). |
 | `array` | One blob per element along local y. `gain = 1.5 × min(1, spacing/12)` so dense arrays behave as a continuous line. Steering: `delay = y·sin(steer)/c`, shifted so the smallest is 0. |
 | `linesrc` | Per tone i (skipping silent tones): `g = LINE_GAIN × f/15` (`LINE_GAIN` = 0.06). *Both*: one strip, gain 1.7g. *Forward*: a front strip (gain g) and a rear strip λ/4 behind (gain −g, delay λ/(4c)), each tagged `tone: i`. |
+| `path` (carrying a source) | One blob at the carrier's current position, gain 1.5, tagged `mover: o`. `RT.paths.advanceAll()` replaces its cells before every step as the carrier moves. |
 | `laser` | Per tone: front rows at x = 0 and rear rows at x = −λ/4, same gains and rear delay as the line source. Collimated: rows merged into one element per strip. Focused: one element per row, delayed by `(R_max − √(F² + y²))/c` so all rows arrive at the focus together (`R_max` = the largest distance). |
 
 ### Why the rear strip
@@ -192,6 +201,7 @@ record from the pointer's local and world position.
 | `parabola` | Rim (aperture), focus (focal length); rotate dot. |
 | `headlight` | Rim (aperture), vertex (focal length); rotate dot. |
 | `laser` | Both ends of the face (width); focus (focused only); rotate dot behind the housing. |
+| `path` | Delegated to `RT.paths.handles(o)`: line ends, circle radius, pen anchors and their Bézier handles. |
 
 `rotateAt(lx, ly, offset)` (private) makes a rotate handle: the angle becomes
 the pointer's direction from the pivot minus `offset`, wrapped into ±180°. The
@@ -204,6 +214,7 @@ loose (up to 2000 mm); the inspector schema is stricter.
 - Arrays, line sources, receiver arrays: within `tol + 2` of the segment.
 - Headlight: near the pivot or on the shell.
 - Laser: inside the housing rectangle (grown by `tol`).
+- Path: within `tol + 2` of the curve, or near its carrier.
 - Obstacles: `insideLocal` with `pad = tol`.
 
 The app converts a 7 px tolerance into cells and ranks candidates (receivers
@@ -218,7 +229,12 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 { key, label, options: [[value, label], ...], showIf? }   // select
 ```
 
-Order: source fields (frequency 3–40 Hz, amplitude 0–3, phase ±180°, waveform,
+For paths, **Carries** comes first; with a source the source fields follow;
+then, while it carries something, **Velocity**, **Speed** (0–600 mm/s),
+**Acceleration** (−1000 to 1000 mm/s², acceleration only), **Replay**,
+**Direction**, and **Radius** for circles.
+
+Order for other objects: source fields (frequency 3–40 Hz, amplitude 0–3, phase ±180°, waveform,
 pulse interval 0.1–3 s), then type fields, then material and index for
 obstacles, then shape sizes, then `angleDeg` (rotation, ±180°) for every type
 except point, receiver and circle. Size maxima scale with the tank: `big` =

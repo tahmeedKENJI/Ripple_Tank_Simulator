@@ -3,6 +3,17 @@
 This manual covers everything you can do in the simulator. For how the code
 works, see [dev_docs.md](dev_docs.md).
 
+The simulator has two **workspaces**, switched with the buttons next to its
+name in the top bar:
+
+- **Ripple tank**: sources, receivers and obstacles that stay where you put
+  them. Sections 3–13 describe it.
+- **Doppler Zone**: sources and receivers that move along paths you draw, to
+  show the Doppler effect. See [section 14](#14-the-doppler-zone).
+
+Each workspace keeps its own objects and tank size; everything else (playback,
+views, grid, themes) is shared.
+
 ## Contents
 
 1. [Starting the simulator](#1-starting-the-simulator)
@@ -18,13 +29,14 @@ works, see [dev_docs.md](dev_docs.md).
 11. [Grid and snapping](#11-grid-and-snapping)
 12. [Views: 2D, 3D and split](#12-views-2d-3d-and-split)
 13. [The waveform panel](#13-the-waveform-panel)
-14. [Appearance: themes and wave colours](#14-appearance-themes-and-wave-colours)
-15. [Panels and layout](#15-panels-and-layout)
-16. [Presets](#16-presets)
-17. [Saved page state](#17-saved-page-state)
-18. [Keyboard and mouse reference](#18-keyboard-and-mouse-reference)
-19. [Units, limits and what the physics does](#19-units-limits-and-what-the-physics-does)
-20. [Tips and troubleshooting](#20-tips-and-troubleshooting)
+14. [The Doppler Zone](#14-the-doppler-zone)
+15. [Appearance: themes and wave colours](#15-appearance-themes-and-wave-colours)
+16. [Panels and layout](#16-panels-and-layout)
+17. [Presets](#17-presets)
+18. [Saved page state](#18-saved-page-state)
+19. [Keyboard and mouse reference](#19-keyboard-and-mouse-reference)
+20. [Units, limits and what the physics does](#20-units-limits-and-what-the-physics-does)
+21. [Tips and troubleshooting](#21-tips-and-troubleshooting)
 
 ---
 
@@ -50,8 +62,8 @@ On first start, the tank opens with the **Double slit** preset, running at
 
 | Area | Where | What it holds |
 |---|---|---|
-| Top bar | Top | Play/Pause, Step, Reset waves, Clear tank, the clock, the view switch (2D top / 3D / Split), Speed, Gain, Edges and the preset menu. |
-| Tools panel | Left | Tools for adding sources, receivers and obstacles; the obstacle material; tank size; grid and snapping; appearance; a short help box. |
+| Top bar | Top | The workspace switch (Ripple tank / Doppler Zone), Play/Pause, Step, Reset waves, Clear tank, the clock, the view switch (2D top / 3D / Split), Speed, Gain, Edges and the preset menu. |
+| Tools panel | Left | Editing and selection tools; the workspace's own tools (sources, receivers and obstacles in the Ripple tank; path drawing and stationary sources and receivers in the Doppler Zone); tank size; grid and snapping; appearance; a short help box. |
 | Tank view | Centre | The water, in the 2D top view, the 3D view, or both side by side. |
 | Waveform panel | Bottom | A scrolling scope with one lane per source and per receiver. |
 | Properties panel | Right | Every setting of the selected object, and the list of all objects. |
@@ -62,8 +74,8 @@ On first start, the tank opens with the **Double slit** preset, running at
 |---|---|
 | **Play / Pause** (or <kbd>Space</kbd>) | Starts and stops time. |
 | **Step** | Pauses, then advances 10 solver steps (1/60 s of simulated time). Press it repeatedly to move forward frame by frame. |
-| **Reset waves** | Flattens the water, restarts the clock at 0 and clears all waveforms. Objects stay. Sources ramp up again from zero. |
-| **Clear tank** | Removes every object and resets the waves. Object names start again from S1, R1, Line 1 and so on. |
+| **Reset waves** | Flattens the water, restarts the clock at 0 and clears all waveforms. Objects stay. Sources ramp up again from zero, and moving sources and receivers go back to the start of their paths. |
+| **Clear tank** | Removes every object in the current workspace and resets the waves. Object names start again from S1, R1, Line 1 and so on. |
 | **Clock** (`t = … s`) | Simulated time since the last reset. |
 | **Speed** | Playback speed as a fraction of real time, from 0.01× to 1× on a logarithmic slider. The default is 0.10×. The label shows the current value. Speed does not depend on the display's refresh rate. |
 | **Gain** | Display contrast, from 0.3 to 10 (default 2.5). Wave heights are compressed so faint waves stay visible next to strong ones; higher gain shows faint waves more strongly. It changes only the picture, not the physics or the waveforms. |
@@ -73,6 +85,9 @@ Very large tanks run more slowly. If the computer cannot keep up, the
 simulation slows down rather than freezing.
 
 ## 4. Adding objects
+
+This section describes the Ripple tank's tools. The Doppler Zone's are in
+[section 14](#14-the-doppler-zone).
 
 1. Pick a tool in the tools panel, or press its key (see the table below).
 2. Click in the tank. The object appears with its pivot where you clicked and
@@ -89,6 +104,9 @@ You can add any number of sources, receivers and obstacles.
 | Tool | Key | Kind |
 |---|---|---|
 | Select / move | <kbd>V</kbd> | Editing |
+| Box select | <kbd>M</kbd> | Editing (both workspaces) |
+| Lasso select | <kbd>O</kbd> | Editing (both workspaces) |
+| Delete | <kbd>D</kbd> | Editing (both workspaces) |
 | Point | <kbd>P</kbd> | Source |
 | Line (plane wave) | <kbd>W</kbd> | Source |
 | Linear array | <kbd>A</kbd> | Source |
@@ -115,6 +133,34 @@ colour, which is used in the tank, in the 3D view and in its waveform lane.
 - Hovering over an object highlights it.
 - <kbd>Esc</kbd> deselects and returns to the Select tool.
 
+### Selecting several objects
+
+| Way | How |
+|---|---|
+| <kbd>Shift</kbd>+click | With the Select tool, Shift+click objects in the tank (or rows in the Objects list) to add them to the selection or take them out. |
+| **Box select** (<kbd>M</kbd>) | Drag a rectangle. Every object whose pivot lies inside it is selected. |
+| **Lasso select** (<kbd>O</kbd>) | Draw a loop around objects. Every object whose pivot lies inside it is selected. |
+
+With Box or Lasso select, hold <kbd>Shift</kbd> as you start dragging to add
+to the current selection instead of replacing it. Every selected object is
+highlighted, and its waveform lane is shaded.
+
+With several objects selected:
+
+- drag any of them (Select tool) to move them all together; snapping applies to
+  the one you drag, and the rest keep their places relative to it;
+- <kbd>Delete</kbd> deletes them all, and <kbd>Ctrl</kbd>+<kbd>D</kbd>
+  duplicates them all (the copies become the selection);
+- <kbd>Q</kbd>/<kbd>E</kbd> rotate each one about its own pivot;
+- the Properties panel shows how many are selected, with **Duplicate all** and
+  **Delete all** buttons. Click a single object to edit its settings.
+
+### The Delete tool
+
+With the **Delete** tool (<kbd>D</kbd>), click an object to delete it, or hold
+the button down and drag across several to delete each one you pass over. The
+object under the pointer is highlighted in the accent colour first.
+
 ### Moving
 
 - Drag the object. Its **pivot** (see below) follows the pointer.
@@ -132,6 +178,7 @@ a crosshair on the selected object:
 | Parabolic headlight | The focus (where the point source sits) |
 | Parabola | The vertex (the bottom of the curve) |
 | Laser | The middle of the emitting face |
+| Doppler Zone path | The centre of the drawing (a circle's centre) |
 
 ### Handles
 
@@ -139,8 +186,9 @@ The selected object shows handles:
 
 - **White squares** resize: line ends, array and line-source ends, box corner,
   circle radius, lens aperture and thickness, parabola aperture and focus,
-  headlight aperture and focus, laser beam width and focus.
-- **The round accent dot** (cyan in Midnight, red in White & Red) rotates.
+  headlight aperture and focus, laser beam width and focus, and the points
+  of Doppler Zone paths (see [section 14](#14-the-doppler-zone)).
+- **The round accent dot** (in the theme's accent colour) rotates.
   A dashed line joins it to the pivot.
 - Dragging the end of a line or of an array changes both its length and its
   direction.
@@ -178,13 +226,15 @@ The Properties panel shows every setting of the selected object:
   (snapped to the grid if snapping is on) and gets the next free name. Its
   tones are independent of the original's.
 - **Delete**: <kbd>Delete</kbd> or <kbd>Backspace</kbd>, the Delete button,
-  the × in the Objects list, or right-click the object in the tank (this works
-  with any tool).
+  the × in the Objects list, the Delete tool, or right-click the object in the
+  tank (this works with any tool).
 
 ### The Objects list
 
-Lists every object with its icon, colour, name and type (or material for
-obstacles). Click a row to select it; click × to delete it.
+Lists every object in the current workspace with its icon, colour, name and
+type (or material for obstacles; "Path · Tx" or "Path · Rx" for paths that
+carry a source or receiver). Click a row to select it, Shift+click to add it to
+the selection, click × to delete it.
 
 ## 6. Sources
 
@@ -436,20 +486,174 @@ margin:
 Resize the panel by dragging its top edge. Collapse it with its chevron or
 <kbd>\</kbd>.
 
-## 14. Appearance: themes and wave colours
+## 14. The Doppler Zone
+
+The Doppler Zone is a second workspace for things that move. You draw paths,
+and a path can carry a point source (Tx) or a point receiver (Rx) that travels
+along it. A moving source squeezes the waves ahead of it and stretches them
+behind (the Doppler effect); a moving receiver meets the waves faster or slower
+than they arrive. Faster than the waves (above 300 mm/s), a source leaves a
+V-shaped wake: a Mach cone.
+
+Click **Doppler Zone** in the top bar to switch. The first time, it opens with
+the *Passing source* preset. Its objects and tank size are kept separately from
+the Ripple tank's, and switching back and forth keeps both as they were (the
+waves restart).
+
+### Tools
+
+| Tool | Key | What it does |
+|---|---|---|
+| Select / move | <kbd>V</kbd> | As in the Ripple tank. |
+| Box select | <kbd>M</kbd> | Select by rectangle (see [section 5](#5-selecting-and-editing-objects)). |
+| Lasso select | <kbd>O</kbd> | Select by loop. |
+| Delete | <kbd>D</kbd> | Click or drag across objects to delete them. |
+| Line | <kbd>L</kbd> | Draw a straight path: press at the start, drag to the end, release. |
+| Circle | <kbd>C</kbd> | Draw a circular path: press at the centre, drag out to the radius. The path starts on the right of the circle and runs clockwise. |
+| Pen | <kbd>G</kbd> | Draw a curved path from points (see below). |
+| Free draw | <kbd>F</kbd> | Press and drag to draw a freehand path; it is smoothed slightly when you let go. |
+| Point source | <kbd>P</kbd> | A source that stays where you put it (same settings as in the Ripple tank). |
+| Receiver | <kbd>R</kbd> | A receiver that stays where you put it. |
+
+A hint above the bottom of the tank explains the active drawing or selection
+tool. With **Snap to grid** on, line ends, circle centres and radii, and pen
+points snap to the grid (hold <kbd>Alt</kbd> to draw freely); freehand strokes
+never snap. After drawing, the new path is selected and the tool returns to
+Select; hold <kbd>Shift</kbd> while drawing to keep the tool.
+
+### Drawing with the pen
+
+| Action | Result |
+|---|---|
+| Click | Add a corner point. |
+| Press and drag | Add a smooth point; dragging pulls out its curve handles (both sides move together). |
+| Click the first point (once there are at least three) | Close the path into a loop and finish. |
+| Double-click or <kbd>Enter</kbd> | Finish an open path. |
+| <kbd>Backspace</kbd> | Remove the last point. |
+| <kbd>Esc</kbd> or right-click | Cancel the drawing. |
+
+While you draw, a dashed preview follows the pointer; the first point is drawn
+larger.
+
+### Paths in the tank
+
+A path is drawn as a line in the colour of what it carries (dashed while it
+carries nothing), with arrows showing the direction of travel and a small ring
+where travel starts. The moving source (a dot with a ring) or receiver (a ring
+with crosshairs) is shown at its current position, with the path's name.
+
+Edit a selected path by dragging:
+
+| Shape | Handles |
+|---|---|
+| Line | Both end points. |
+| Circle | The radius (on the right of the circle). |
+| Pen | Each point (white square), and each smooth point's curve handles (small dots joined to the point). The two handles of a point stay mirrored, so the curve stays smooth. |
+| Free draw | None: move or rotate the whole path. |
+
+Drag a path's line to move the whole path. <kbd>Q</kbd>/<kbd>E</kbd> and the
+**Rotation** setting rotate it about its pivot (the centre of the drawing).
+
+### Path settings
+
+Select a path to see its settings in the Properties panel:
+
+| Setting | Options / range | Meaning |
+|---|---|---|
+| Carries | Nothing (path only) / Point source (Tx) / Point receiver (Rx) | What moves along the path. A path that carries something takes the next source or receiver colour and gets a waveform lane. |
+| Frequency, Amplitude, Phase, Waveform, Pulse every, Tones (FDM) | as for sources | Shown when the path carries a source: the same settings as a point source in the Ripple tank ([sections 6](#6-sources) and [7](#7-multiple-frequencies-fdm)). |
+| Velocity | Constant velocity / Acceleration | How the speed behaves along the path. |
+| Speed | 0–600 mm/s | With constant velocity, the speed. With acceleration, the speed at the start of each pass. 300 mm/s is the wave speed (Mach 1). |
+| Acceleration | −1000 to 1000 mm/s² | Shown with *Acceleration*. Positive speeds the carrier up during each pass, negative slows it down. The speed never goes above 600 mm/s. |
+| Replay | Sweep / Oscillate | *Sweep*: travel from the start to the end, then jump back to the start and go again (a closed path, such as a circle, simply keeps going round). *Oscillate*: travel to the end, turn round, travel back, and so on. |
+| Direction | Forward / Reverse | *Reverse* travels the path from its end to its start. |
+| Radius | 3 mm up to half the tank's larger side | Circle paths only. |
+| Rotation | −180° to 180° | Turns the whole path about its pivot. |
+
+Below the settings, a line shows the path's length and, while it carries
+something, its current speed and Mach number (speed ÷ 300 mm/s), updated as it
+moves.
+
+Every pass starts at the set **Speed**. With **Acceleration**, the speed then
+changes steadily during the pass: speeding up (positive) or slowing down
+(negative). If a slowing carrier comes to rest before the end, its pass ends
+there: with *Sweep* it jumps back to the start, with *Oscillate* it turns round.
+
+Moving sources and receivers go back to the start of their paths when you press
+**Reset waves**, and pause with the simulation.
+
+### Doppler Zone presets
+
+| Preset | What it shows |
+|---|---|
+| Passing source | A 20 Hz source sweeping along a line at 120 mm/s (Mach 0.4). The receiver ahead (R1) hears about 33 Hz, the one behind (R2) about 14 Hz. |
+| Supersonic source (Mach cone) | A 15 Hz source at 450 mm/s (Mach 1.5): the wavefronts pile up into a V-shaped cone. |
+| Circling source | A 15 Hz source going round a circle at 150 mm/s, with a receiver outside: the pitch it hears rises and falls once per lap. |
+| Moving receiver | A stationary 20 Hz source; a receiver oscillates towards and away from it at 150 mm/s and hears 30 Hz and 10 Hz in turn. |
+| Accelerating source | A source that starts at 20 mm/s and speeds up at 150 mm/s² along each pass; the pitch ahead keeps rising. |
+| Empty tank (keep size) | Removes everything, keeps the tank size. |
+
+### What to expect
+
+- For a source moving at speed *v* straight towards a receiver, the receiver
+  hears *f* / (1 − *v*/*c*); moving away, *f* / (1 + *v*/*c*), where *c* is
+  300 mm/s. For a receiver moving towards a still source, *f* (1 + *v*/*c*);
+  away, *f* (1 − *v*/*c*). Checked in the simulator to within 1% at Mach 0.2
+  and 0.4.
+- The squeezed waves ahead of a fast source have a short wavelength,
+  (*c* − *v*) / *f*. Below about 8 mm the grid starts to slow them (see
+  [section 20](#20-units-limits-and-what-the-physics-does)): at Mach 0.6 and
+  20 Hz the wave ahead measures about 53 Hz instead of 50. Use a lower
+  frequency for fast sources.
+- When a sweeping carrier jumps from the end back to the start, the source
+  restarts in a new place, so the waves show a break there. *Oscillate* and
+  closed paths move smoothly.
+
+## 15. Appearance: themes and wave colours
+
+Every theme shares one design: square controls, plain sentence-case labels
+and the Schibsted Grotesk typeface. They differ in colour.
 
 | Theme | Look |
 |---|---|
-| Midnight (default) | Dark panels, cyan accents; waves cyan (peak), teal (flat), black (trough). |
-| White & Red | White panels, black text, one red accent, square controls, Schibsted Grotesk type; waves red (peak), paper-white (flat), dark ink (trough). All text is at least 4.5:1 contrast and 12 px. |
+| Midnight (default) | Dark blue-grey panels, light text, cyan accent; waves cyan (peak), teal (flat), black (trough). |
+| White & Red | White panels on a warm stone ground, black text, red accent; waves red (peak), paper-white (flat), dark ink (trough). |
+| Black & White | White & Red inverted: black panels, white text, white accent (selected buttons are white with black text); waves white (peak), black (flat), grey (trough). Source and receiver colours are shades of grey. |
+| High contrast | Pure black with white text, yellow for anything active or selected, thicker borders and larger text; waves yellow (peak), black (flat), cyan (trough). |
+| Custom | Colours you choose (see below). |
+
+In every built-in theme, all text is at least 4.5:1 contrast (High contrast at
+least 10:1) and at least 12 px.
 
 - Pick a theme in the **Theme** menu. Switching theme also switches to that
   theme's wave colours and recolours sources and receivers.
+
+### The Custom theme
+
+Choose **Custom** in the Theme menu to show four colour pickers:
+
+| Picker | Sets |
+|---|---|
+| Background | The ground around the tank. |
+| Panel | The panels and bars. |
+| Text | Text and outlines. |
+| Accent | Active buttons, the selected tool, sliders, handles and highlights. |
+
+Everything else is worked out from these four: secondary text, borders,
+selection backgrounds, the colour of text on accent buttons (black or white,
+whichever reads better), and the canvas colours. The default wave colours
+become accent (peak), panel (flat) and text (trough). Sources and receivers use
+a palette suited to a dark or light panel.
+
+Under the pickers, a line shows the contrast of the text, secondary text and
+accent text against the panel. If any is below 4.5:1 it turns into a warning,
+because text that low is hard to read. **Reset** returns the four colours to
+their defaults. The browser remembers your custom colours.
 - **Peak**, **Flat** and **Trough** colour pickers set the wave colours
   (crest, still water, trough) for the 2D view, the 3D view and the image lanes.
 - **Reset** returns the wave colours to the current theme's defaults.
 
-## 15. Panels and layout
+## 16. Panels and layout
 
 - Collapse or expand the tools panel, the Properties panel and the waveform
   panel with their chevron buttons, or with <kbd>[</kbd>, <kbd>]</kbd> and
@@ -459,11 +663,13 @@ Resize the panel by dragging its top edge. Collapse it with its chevron or
 - The browser remembers which panels are collapsed and the waveform panel's
   height.
 
-## 16. Presets
+## 17. Presets
 
 Choose a preset from **Load preset…** in the top bar. It replaces everything in
-the tank, sets its own tank size and resets the waves. (**Empty tank** keeps the
-current size.)
+the current workspace's tank, sets its own tank size and resets the waves.
+(**Empty tank** keeps the current size.) The menu lists the current workspace's
+presets; the Ripple tank's are below, the Doppler Zone's in
+[section 14](#14-the-doppler-zone).
 
 | Preset | What it shows |
 |---|---|
@@ -479,18 +685,21 @@ current size.)
 | Multi-tone (FDM) | A three-tone (12, 20, 30 Hz) plane wave through a double slit; each tone makes its own fringe spacing. |
 | Empty tank (keep size) | Removes everything, keeps the tank size. |
 
-## 17. Saved page state
+## 18. Saved page state
 
 The simulator remembers your work in this browser. About once a second, and
 when you close or leave the page, it saves:
 
-- every object with all its settings (including tones), and the tank size;
+- both workspaces: every object with all its settings (including tones and
+  path shapes), each tank's size, and which workspace was open;
 - Speed, Gain, Edges, the wave colours, the grid and snap settings, the view,
   the waveform panel's range and span, and whether it was paused;
-- separately, the theme and the panel layout.
+- separately, the theme, the custom theme colours and the panel layout.
 
-When you reload, the tank comes back as you left it, but the waves restart from
-still water and the zoom and 3D camera are reset.
+When you reload, both tanks come back as you left them, but the waves restart
+from still water, moving sources and receivers start again from the beginning
+of their paths, and the zoom and 3D camera are reset. Saves from before the
+Doppler Zone existed still load, into the Ripple tank.
 
 To start over, load a preset or click **Clear tank**. The saved state belongs
 to this browser and this address: a different browser, a private window or a
@@ -498,7 +707,7 @@ different address (for example `file://` versus `http://localhost`) starts
 fresh. If the saved data cannot be read, the simulator falls back to the Double
 slit preset.
 
-## 18. Keyboard and mouse reference
+## 19. Keyboard and mouse reference
 
 Keys are ignored while you are typing in a box or a menu has focus.
 
@@ -507,13 +716,17 @@ Keys are ignored while you are typing in a box or a menu has focus.
 | Key | Action |
 |---|---|
 | <kbd>Space</kbd> | Play / pause |
-| <kbd>V</kbd> <kbd>P</kbd> <kbd>W</kbd> <kbd>A</kbd> <kbd>H</kbd> <kbd>K</kbd> | Tools: select, point, line source, linear array, headlight, laser |
-| <kbd>R</kbd> <kbd>Y</kbd> | Tools: receiver, receiver array |
-| <kbd>L</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>N</kbd> | Tools: line, parabola, box, circle, lens |
-| <kbd>Q</kbd> / <kbd>E</kbd> | Rotate the selected object anticlockwise / clockwise |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete the selected object |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd> | Duplicate the selected object |
-| <kbd>Esc</kbd> | Deselect and return to the Select tool |
+| <kbd>V</kbd> <kbd>M</kbd> <kbd>O</kbd> <kbd>D</kbd> | Tools in both workspaces: select, box select, lasso select, delete |
+| <kbd>P</kbd> <kbd>W</kbd> <kbd>A</kbd> <kbd>H</kbd> <kbd>K</kbd> | Ripple tank tools: point, line source, linear array, headlight, laser |
+| <kbd>R</kbd> <kbd>Y</kbd> | Ripple tank tools: receiver, receiver array |
+| <kbd>L</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>N</kbd> | Ripple tank tools: line, parabola, box, circle, lens |
+| <kbd>L</kbd> <kbd>C</kbd> <kbd>G</kbd> <kbd>F</kbd> | Doppler Zone tools: line, circle, pen, free draw paths |
+| <kbd>P</kbd> <kbd>R</kbd> | Doppler Zone tools: stationary point source, receiver |
+| <kbd>Q</kbd> / <kbd>E</kbd> | Rotate the selected objects anticlockwise / clockwise |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete the selected objects (while drawing with the pen: remove the last point) |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd> | Duplicate the selected objects |
+| <kbd>Enter</kbd> | Finish a pen path |
+| <kbd>Esc</kbd> | Cancel a drawing; otherwise deselect and return to the Select tool |
 | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> | 2D view, 3D view, split |
 | <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> | Zoom the 2D view in / out / fit |
 | <kbd>[</kbd> <kbd>]</kbd> <kbd>\</kbd> | Toggle the tools, Properties and waveform panels |
@@ -524,11 +737,16 @@ Keys are ignored while you are typing in a box or a menu has focus.
 |---|---|
 | Click (with a placing tool) | Place an object; <kbd>Shift</kbd>+click keeps the tool |
 | Click (Select tool) | Select an object; clicking empty water deselects |
-| Drag an object | Move it (<kbd>Alt</kbd> ignores snapping) |
+| <kbd>Shift</kbd>+click (Select tool) | Add the object to the selection, or take it out |
+| Drag an object | Move it, and everything else selected with it (<kbd>Alt</kbd> ignores snapping) |
+| Drag (Box select / Lasso select) | Select the objects whose pivots fall inside; <kbd>Shift</kbd> adds |
+| Click or drag (Delete tool) | Delete the objects clicked or passed over |
+| Drag (Line / Circle / Free draw) | Draw a path (Doppler Zone) |
+| Click, press-and-drag (Pen) | Add corner or smooth points (Doppler Zone); double-click finishes |
 | Drag a white square | Resize |
 | Drag the round dot | Rotate (<kbd>Alt</kbd> ignores snapping) |
 | Drag a tank-edge grip | Resize the tank |
-| Right-click an object | Delete it |
+| Right-click an object | Delete it (while drawing: cancel the drawing) |
 | Wheel / pinch | Zoom about the pointer |
 | Drag empty water (zoomed in) or middle-drag | Pan |
 | Double-click empty water | Fit the view |
@@ -542,7 +760,7 @@ Keys are ignored while you are typing in a box or a menu has focus.
 | Wheel | Zoom |
 | Double-click | Reset the camera |
 
-## 19. Units, limits and what the physics does
+## 20. Units, limits and what the physics does
 
 | Quantity | Value |
 |---|---|
@@ -573,8 +791,11 @@ Known limits:
   inside high-index material).
 - Big tanks cost more to compute: about 1 ms per step at 400 × 250 mm and 9 ms
   at 1000 × 800 mm, so large tanks at high speed run slower than real time.
+- Moving sources and receivers travel at up to 600 mm/s (Mach 2). The waves
+  squeezed ahead of a fast source must also stay above about 8 mm in
+  wavelength to travel at the right speed.
 
-## 20. Tips and troubleshooting
+## 21. Tips and troubleshooting
 
 - **Nothing moves**: check that the simulation is playing (the button reads
   *Pause* while running) and that the source's amplitude is above 0.
@@ -586,3 +807,9 @@ Known limits:
 - **Keys do nothing**: click in the tank first so that no text box has focus.
 - **The 3D view is blank**: the browser lacks WebGL2; use the 2D view.
 - **Want a clean start**: load a preset, or **Clear tank**.
+- **A path does nothing**: set what it carries in the Properties panel, and
+  check its speed is above 0.
+- **Hearing the Doppler shift**: put a receiver in line with a moving source's
+  path, ahead of it or behind it, and compare its waveform with the source's.
+- **Custom theme hard to read**: watch the contrast line under the pickers and
+  keep it at 4.5:1 or more.

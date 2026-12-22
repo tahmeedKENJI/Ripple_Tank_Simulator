@@ -9,9 +9,37 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-22: Themes, selection tools and the Doppler Zone (`development_claude`)
+
+Commits `25c1c90` "Themes, selection tools and the Doppler Zone workspace" and
+"Docs: themes, selection tools and the Doppler Zone".
+
+- **Themes**: one shared design for all themes; Midnight restyled to match
+  White & Red. New: Black & White, High contrast, and Custom (four colour
+  pickers, everything else derived, live contrast readout, remembered).
+- **Selection**: Box select (M), Lasso select (O) and a Delete tool (D) in
+  both workspaces; Shift+click; move, duplicate, delete and rotate several
+  objects at once.
+- **Doppler Zone**: a second workspace with its own objects and tank. Draw
+  paths with Line (L), Circle (C), Pen (G) and Free draw (F); a path can carry
+  a point source or receiver moving at constant speed or with acceleration,
+  sweeping or oscillating, forwards or in reverse. Stationary point sources and
+  receivers; five presets (passing source, Mach cone, circling source, moving
+  receiver, accelerating source).
+- **Saved state**: both workspaces and the custom colours are saved; older
+  saves load into the Ripple tank.
+- New file `js/model/paths.js`; docs updated (user manual, code explanations
+  including a new `paths.js` document, design process).
+- Verified: Doppler shifts within 1% of theory at Mach 0.2–0.4; motion
+  kinematics; browser tests of every drawing tool, carrier settings, box and
+  lasso select, group move, delete tool, Shift+click, duplicate, workspace
+  switching, reload of both workspaces, old-save migration, the 3D view in the
+  Doppler Zone, pen handle editing; contrast audit of all five themes; all
+  earlier browser tests re-run and passing.
+
 ### 2026-12-22: Code explanations split per file (`development_claude`)
 
-Commit: "Docs: code explanations as an overview plus one document per file".
+Commit `00daf10`: "Docs: code explanations as an overview plus one document per file".
 
 - Replaced `DevDocs/code_explanations.md` with the folder
   [`DevDocs/code_explanations/`](code_explanations/README.md): an overview

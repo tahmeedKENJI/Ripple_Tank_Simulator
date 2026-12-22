@@ -185,3 +185,86 @@ evidence.
 - **Choices**: a typed rotation value is used exactly (an explicit number
   should not be overridden); resizing does not snap (only translation and
   rotation were asked for).
+
+### One design, five themes
+
+- **Request**: make Midnight look like White & Red, and add Black & White,
+  High contrast and a Custom theme.
+- **Decision**: White & Red's design (square controls, sentence case,
+  Schibsted Grotesk, the slider and select styling) became the base for every
+  theme, with all its hard-coded colours turned into CSS custom properties
+  (`--accent-text`, `--on-accent`, `--accent-strong`, `--active-bg`,
+  `--danger-dim`, `--select-arrow`, `--bw`, `--fs`…). Each theme is now only a
+  block of variables, so the five cannot drift apart.
+- **Black & White** follows the request literally: black where White & Red is
+  white, white where it is red. Still water is black, crests white, troughs
+  grey (so peaks and troughs stay distinct); sources and receivers are shades
+  of grey.
+- **High contrast**: pure black and white with yellow for state, 2 px borders,
+  larger text, filled yellow selections with black text, vivid wave colours
+  (yellow / black / cyan).
+- **Custom**: the user picks background, panel, text and accent; everything
+  else is derived (`buildCustom` in themes.js). Secondary text is pulled toward
+  the text colour until it reads at 4.5:1 on both the panel and the selection
+  background, and a live readout warns when the chosen colours fall below
+  4.5:1.
+- **Evidence**: an in-browser audit of every visible text element in both
+  workspaces, with an object selected and with a multi-selection: minimum
+  contrast 5.48:1 (Midnight), 5.08:1 (White & Red), 7.38:1 (Black & White),
+  10.27:1 (High contrast), 4.5:1 or better for text in Custom (two object-list
+  icons in object colours measure 3.3–3.8:1, above the 3:1 needed for
+  graphics); nothing under 12 px; no upper-case labels. The audit first caught
+  yellow icons on High contrast's yellow selected rows, and Custom's secondary
+  text at 4.37:1 on selected rows; both were fixed.
+- **Top bar**: the extra workspace switch needed 1550 px. Hiding the
+  "prototype" tag below 1600 px and narrowing the sliders brings it to one row
+  at 1500 px (High contrast, with larger text, wraps to two).
+
+### Multi-selection and the selection tools
+
+- **Decision**: the app keeps a `selection` list; `selected` returns the
+  object only when exactly one is selected, so handles and the full Properties
+  form appear only then. Box and lasso select test each object's **pivot**:
+  one simple rule for every type, including long lines and paths.
+- **Group move**: the dragged object's pivot follows the pointer and snaps;
+  the others keep their offsets, so a snapped group stays rigid.
+- **Delete tool**: click or sweep, so many objects can be cleared in one
+  stroke; the target is highlighted in the accent colour first.
+
+### Doppler Zone
+
+- **Request**: a separate workspace with drawing tools (line, circle, pen,
+  freehand); a path carries a point source or receiver; constant velocity or
+  acceleration; sweep or oscillate replay.
+- **Workspaces**: two object lists and tank sizes, one simulation and one set
+  of renderers. Switching stores one list and loads the other; the waves
+  restart. A CSS attribute (`body[data-ws]`) shows each workspace's tools.
+- **Paths as objects**: a path is an ordinary record (type `path`) whose kind
+  follows what it carries, so selection, moving, rotation, duplication, the
+  scope and saving all work without special cases. Shapes are stored in the
+  path's local frame and sampled into a dense arc-length polyline for motion.
+- **Moving source model**: the source keeps its running sum of the signal and
+  injects it at its current position each step. That is a moving mass source,
+  the standard moving monopole of acoustics; its Doppler shifts match theory
+  (below). The alternative, a per-cell running sum, would leave a constant
+  residue in every cell the source passed.
+- **Kinematics**: each pass starts at the set speed; acceleration changes the
+  speed during the pass, capped at 600 mm/s (Mach 2, and one cell per step).
+  A decelerating carrier that stops ends its pass there. Sweep restarts at the
+  start (a closed path loops); oscillate turns round at each end.
+- **Stationary point sources and receivers** were added to the Doppler Zone
+  too: without them there is nothing still to hear a moving source with.
+- **Evidence** (Node harness, zero-crossing frequency at the receiver):
+
+  | Case (20 Hz) | Measured | Theory |
+  |---|---|---|
+  | Source at Mach 0.2, ahead / behind | 25.05 / 16.66 Hz | 25.00 / 16.67 Hz |
+  | Source at Mach 0.4, ahead / behind | 33.71 / 14.27 Hz | 33.33 / 14.29 Hz |
+  | Source at Mach 0.6, ahead / behind | 52.81 / 12.49 Hz | 50.00 / 12.50 Hz |
+  | Receiver at Mach 0.4, away / towards | 11.95 / 28.05 Hz | 12.00 / 28.00 Hz |
+
+  At Mach 0.6 the wave ahead is squeezed to a 6 mm wavelength, below the
+  grid's ~8 mm limit, where numerical dispersion slows it; documented as a
+  limit. A 20-second oscillating source stayed bounded with no drift. Motion
+  checks: sweep, oscillate, reverse, s = ½at² under acceleration, stopping
+  under deceleration, circle loops (length within 0.03% of 2πr), speed cap.

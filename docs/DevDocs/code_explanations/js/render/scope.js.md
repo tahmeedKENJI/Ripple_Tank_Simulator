@@ -19,11 +19,11 @@ per source and receiver, scrolling with simulated time.
 
 | Member | Meaning |
 |---|---|
-| `buffers` | `Map(id → Float32Array[])`: one array of `HISTORY` (4096) samples per channel. Sources and receivers have one channel; a receiver array has one per element. |
+| `buffers` | `Map(id → Float32Array[])`: one array of `HISTORY` (4096) samples per channel. Sources and receivers (including path carriers) have one channel; a receiver array has one per element. Paths carrying nothing have no lane. |
 | `head` | Next write index, shared by all buffers. |
 | `count` | Valid samples so far (up to `HISTORY`). |
 | `sync(objects)` | Adds buffers for new sources and receivers, replaces them when a receiver array's element count changes, drops them for removed objects. Called by the app whenever objects are added, removed or a receiver array changes. |
-| `record(sim, objects)` | After each step: sources record `RT.signal(o, time)`; receivers `sim.sample(x, y)`; receiver arrays sample each element position. Advances `head`. |
+| `record(sim, objects)` | After each step: sources (moving or not) record `RT.signal(o, time)`; receivers `sim.sample(x, y)`; moving receivers sample at `RT.paths.pos(o)`; receiver arrays sample each element position. Advances `head`. |
 | `clear()` | Zeroes everything (Reset waves). |
 | `channelCount(id)` | Number of channels for an object. |
 | `latest(id, n, out, ch)` | Copies the newest n samples of one channel into `out`, oldest first, zero-padded if fewer exist. |
@@ -67,11 +67,12 @@ jitter. Floors: 0.05 for sources, 0.01 for receivers.
    receiver scale.
 4. Time grid: ticks every 0.05, 0.1 or 0.25 s depending on the span, aligned to
    absolute simulated time, labelled at the bottom.
-5. For each lane: highlight if selected; draw a separator; clip to the plot
+5. For each lane: highlight if selected (`app.isSelected`, so every selected object's lane); draw a separator; clip to the plot
    area (so a fixed range clips instead of overlapping other lanes); draw a
    dashed zero line and the trace (`trace()`), or the receiver array
    (`drawArray()`); write element numbers; write the name, kind label
-   ("point drive", "laser drive", "array, 24 el.", "receiver"), peak, and the
+   ("point drive", "laser drive", "moving source", "moving receiver",
+   "array, 24 el.", "receiver"), peak, and the
    range label (±value, plus "fixed" or "shared").
 
 ### `trace(data, n, x0, W, mid, amp)`

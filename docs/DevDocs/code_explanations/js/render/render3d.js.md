@@ -57,7 +57,8 @@ app shows the "needs WebGL2" message.
    `mvp = perspective × lookAt` (see [math.js](../core/math.js.md)).
 3. Upload heights (and materials if changed); set the uniforms (wave colours,
    theme 3D colours, gain, height scale `hs = 7`, eye); draw the mesh.
-4. Posts: one per point source, receiver, headlight and laser; posts every
+4. Posts: one per point source, receiver, headlight, laser and path carrier
+   (at its current position); posts every
    ~50 mm along line sources and arrays; one per receiver-array element
    (skipping points outside the tank). Each runs from the surface height at
    its foot up to 26 (sources) or 34 (receivers), with a round cap. Marker

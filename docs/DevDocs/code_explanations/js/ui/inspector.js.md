@@ -27,7 +27,9 @@ here.
 
 ### `build()`
 
-Rebuilds the form for `app.selected` (or a hint when nothing is selected):
+Rebuilds the form for `app.selected`. With several objects selected it shows a
+summary instead ("N objects selected", a short help line, **Duplicate all**
+and **Delete all**); with none, a hint. For one object:
 
 1. Header: colour swatch, editable name (`data-key="name"`), type label.
 2. One row per schema field:
@@ -36,8 +38,8 @@ Rebuilds the form for `app.selected` (or a hint when nothing is selected):
      `<input type="number" data-num>`, both with the field's min, max and step.
    Rows with a `showIf` that is false get the `hidden` class.
 3. For sources, the tones editor (`tonesHtml`).
-4. Position line, Duplicate and Delete buttons, and for sources the
-   wavelength line.
+4. Position line; for paths, an info line (`data-info`) with the length and
+   live speed; Duplicate and Delete buttons; for sources the wavelength line.
 5. Binds the inputs:
    - **Sliders and selects** apply on `input` / `change`. `angleDeg` sets
      `o.angle`, passed through `app.snapAngle` (so the slider follows
@@ -61,14 +63,16 @@ on change.
 
 Pushes the current object's values into the existing form without rebuilding
 it, skipping whichever input has focus (so typing is never overwritten).
-Updates `showIf` visibility, the position line and the wavelength line. The app
-calls it during drags and key rotations.
+Updates `showIf` visibility, the position line, the path info line
+(`RT.paths.info`) and the wavelength line. The app calls it during drags, key
+rotations, and every frame while a path is selected.
 
 ### `buildList()`
 
-Renders `#objlist`: icon (in the object's colour or material swatch), name,
-type or material, and a × button. Clicking a row selects; clicking × deletes.
-The selected row is highlighted.
+Renders `#objlist`: icon (in the object's colour, material swatch, or the
+theme's path colour), name, type or material ("Path", "Path · Tx", "Path · Rx"
+for paths), and a × button. Clicking a row selects; Shift+click toggles it in
+the selection; clicking × deletes. Every selected row is highlighted.
 
 ## How a value flows
 

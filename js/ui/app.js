@@ -734,8 +734,8 @@
       else {
         if (!this.draft || this.draft.shape !== 'pen') this.draft = { shape: 'pen', anchors: [], keep };
         const d = this.draft, A = d.anchors;
-        if (A.length >= 2) {
-          // Clicking the first anchor closes the path.
+        if (A.length >= 3) {
+          // Clicking the first anchor closes the path (a loop needs three points).
           const [fx, fy] = this.r2d.toScreen(A[0].x, A[0].y), [sx, sy] = this.r2d.toScreen(gx, gy);
           if (Math.hypot(fx - sx, fy - sy) < 9) { d.closed = true; this.finishPen(); return; }
         }

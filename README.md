@@ -11,7 +11,13 @@ view or in 3D.
 - Obstacles (reflective, absorbing or refractive) in several shapes
 - Multiple frequencies per source (FDM)
 - Absorbing (PML) or reflective tank edges
-- 2D and 3D views, themes, gridlines and snapping
+- 2D and 3D views, gridlines and snapping
+- Box select, lasso select and a delete tool
+- The **Doppler Zone**: draw paths (line, circle, pen, freehand) and send
+  point sources and receivers along them at constant speed or with
+  acceleration
+- Five themes: Midnight, White & Red, Black & White, High contrast, and a
+  Custom theme with your own colours
 
 ## Running
 

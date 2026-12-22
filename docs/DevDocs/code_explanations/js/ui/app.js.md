@@ -4,32 +4,44 @@
 
 ## Purpose
 
-The controller. It owns the application state, creates the simulation, the
-renderers, the recorder and the inspector, binds every control and input
-event, runs the frame loop, and saves and restores the page state. It is the
-only file that wires the DOM to the rest.
+The controller. It owns the application state, including the two workspaces
+and the selection; creates the simulation, the renderers, the recorder and the
+inspector; binds every control and input event (placing, selecting, moving,
+drawing paths); runs the frame loop; and saves and restores the page state. It
+is the only file that wires the DOM to the rest.
 
 ## Exports
 
 The `App` class is private; one instance is created on `DOMContentLoaded` and
 exposed as `RT.app` (handy in the browser console and in test scripts).
 
+## Module constants
+
+| Name | Meaning |
+|---|---|
+| `WORKSPACES` | `tank` and `doppler`: label, default tank size (400 × 250, 600 × 320) and default preset. |
+| `TOOL_KEYS` | Key → tool, per workspace. V, M, O, D (select, box select, lasso, delete) are in both. |
+| `DRAW_TOOLS` | Doppler Zone draw tools → path shape: `dline` → line, `dcircle` → circle, `pen`, `free`. |
+| `TOOL_HINTS` | Text shown in `#drawHint` while a selection or drawing tool is active. |
+| `insidePolygon(x, y, pts)` | Even-odd point-in-polygon test for the lasso. |
+
 ## State
 
 | Property | Default | Meaning |
 |---|---|---|
-| `sim` | 400 × 250 | The `RT.Simulation`. |
-| `objects` | [] | All object records, in creation order. |
-| `selected` | null | The selected record. |
-| `tool` | `'select'` | Active tool: `'select'` or an object type. |
-| `running` | true | Playing or paused. |
-| `speed` | 0.1 | Fraction of real time. |
-| `stepAcc` | 0 | Fractional steps carried between frames. |
-| `gain` | 2.5 | Display gain. |
+| `sim` | 400 × 250 | The `RT.Simulation`, shared by both workspaces. |
+| `ws` | `'tank'` | Active workspace. |
+| `spaces` | — | `{ tank, doppler }`, each `{ objects, tank: [W, H], visited }`. The active workspace's `objects` and size live in `app.objects` and `sim` while it is active. |
+| `objects` | [] | The active workspace's object records. |
+| `selection` | [] | Selected records. Getter `selected` returns the one object when exactly one is selected, else null. |
+| `tool` | `'select'` | Active tool: `'select'`, `'boxsel'`, `'lasso'`, `'delete'`, a draw tool, or an object type. |
+| `running`, `speed`, `stepAcc`, `gain` | true, 0.1, 0, 2.5 | Playback. |
 | `scopeSpan`, `scopeRange`, `scopeFixed` | 0.5, `'auto'`, 0.5 | Waveform panel options. |
 | `view` | `'2d'` | `'2d'`, `'3d'` or `'split'`. |
 | `colors` | theme's `wave` | Current `{ peak, flat, trough }`. |
 | `grid` | `{ step: 10, opacity: 0.25, snap: false, snapRot: false, rotStep: 15 }` | Grid and snapping. |
+| `draft` | null | The path being drawn (Doppler Zone). |
+| `marquee`, `lasso`, `lassoAdd` | null | Box-select rectangle; lasso outline; whether Shift was held. |
 | `mediumDirty`, `elementsDirty` | true | Rebuild flags. |
 | `drag`, `tankDrag` | null | Current pointer drag; live tank-resize preview. |
 | `recorder`, `r2d`, `r3d`, `scope`, `inspector` | — | Collaborators. |
@@ -37,110 +49,145 @@ exposed as `RT.app` (handy in the browser console and in test scripts).
 
 ## Start-up (constructor)
 
-1. Create the simulation and default state.
+1. Create the simulation, empty workspaces and default state.
 2. Read the saved scene and apply its settings first (`applySavedSettings`),
    because the toolbar reads them when it binds.
-3. Apply the saved theme (`rt.theme`) and take its wave colours.
+3. Load the custom theme colours (`rt.custom`), apply the saved theme
+   (`rt.theme`), set `body[data-ws]`, take the theme's wave colours.
 4. Create the recorder, renderers, scope and inspector.
 5. Bind the toolbar, panels, canvas and keys; listen for window resizes; flag
    a missing WebGL2.
-6. Restore the saved scene, or load the Double slit preset.
+6. Restore the saved workspaces, or enter the Ripple tank with the Double slit
+   preset.
 7. Restore the view and paused state; record the current snapshot; save on
    `pagehide` and when the tab is hidden.
 8. Start the frame loop.
 
-## Methods
-
-### Objects
+## Objects
 
 | Method | What it does |
 |---|---|
 | `add(o)` | Sets a source's `start` to now, appends, flags rebuilds, syncs the recorder, rebuilds the list. |
-| `remove(o)` | Removes, deselects if needed, flags both rebuilds, syncs the recorder, rebuilds the panel and list. |
-| `duplicate(o)` | `objects.clone`, offset by 15 mm (snapped if on), add, select. |
-| `select(o)` | Sets `selected`, rebuilds the panel and list. |
-| `objectChanged(o)` | Obstacles and headlights → `mediumDirty`; sources → `elementsDirty`; receiver arrays → recorder sync. Call after any edit to a record. |
-| `clearAll()` | Removes everything, resets name counters and waves. |
-| `resetWaves()` | Clears the field, sets every source's `start` to 0, clears the recorder. |
+| `removeMany(list)` | Removes the objects, drops them from the selection and hover, flags both rebuilds, syncs the recorder, rebuilds the panel and list. `remove(o)` is a one-object shortcut. |
+| `cloneOffset(o)` | `objects.clone`, offset by 15 mm (snapped if on). |
+| `duplicate(o)` | Clone one object, add it, select it. |
+| `duplicateSelection()` | Clone every selected object; the copies become the selection. |
+| `objectChanged(o)` | Obstacles and headlights → `mediumDirty`; sources → `elementsDirty`; receiver arrays → recorder sync. Paths → `syncPathKind` (what they carry sets their kind), `paths.invalidate`, `elementsDirty`, recorder sync. Call after any edit to a record. |
+| `clearAll()` | Empties the active workspace, resets name counters and waves. |
+| `resetWaves()` | Clears the field, sets every source's `start` to 0, puts path carriers back at their start, clears the recorder. |
 | `loadPreset(name)` | Clear, resize to the preset's tank, add its objects, deselect, reset waves. |
 
-### Tank and appearance
+## Selection
 
 | Method | What it does |
 |---|---|
-| `resizeTank(W, H)` | Clamps to `TANK_MIN`/`TANK_MAX`, resizes the solver and `objects.setTank`, pulls objects inside, flags rebuilds, updates the inputs, resets 2D zoom and the 3D camera, rebuilds the panel (limits follow the tank). |
-| `setTheme(name)` | `RT.applyTheme`, saves `rt.theme`, recolours objects, resets wave colours, rebuilds the panel and list, resizes. |
+| `selected` (getter) | The single selected object, or null. Handles and the full Properties form use it. |
+| `isSelected(o)` | Membership test; the renderers and scope use it to highlight. |
+| `select(o)` | Select one object (or none). |
+| `setSelection(list)` | Replace the selection (duplicates removed); rebuild the panel and list. |
+| `toggleSelect(o)` | Add or remove one object (Shift+click). |
+| `finishMarquee()` | Select the objects whose pivots lie in the box (adding to the selection if Shift was held at the start). |
+| `finishLasso()` | Same for the lasso polygon (needs at least three points). |
+
+## Workspaces
+
+| Method | What it does |
+|---|---|
+| `enterWorkspace(ws)` | Make `ws` active without storing the current one: cancel any drawing, point `objects` at its list, clear the selection, set `body[data-ws]` and the switch buttons, resize the tank to its size, invalidate paths, flag rebuilds, reset waves, sync the recorder, refill the preset menu, select the Select tool, rebuild the panel. |
+| `setWorkspace(ws)` | Store the current workspace's objects and size in `spaces`, then `enterWorkspace(ws)`. On the first visit to an empty workspace, load its default preset. |
+| `fillPresets()` | Fill `#preset` with the presets whose `ws` (default `'tank'`) matches. |
+
+## Appearance
+
+| Method | What it does |
+|---|---|
+| `setTheme(name)` | `RT.applyTheme`, saves `rt.theme`, recolours objects in both workspaces, resets wave colours, shows or hides the custom pickers, rebuilds the panel and list, resizes. |
+| `showCustomTheme()` | Shows `#customTheme` for the Custom theme, fills its pickers and writes the contrast readout (adding the `warn` class below 4.5:1). |
 | `setColors(c)` | Merges into `colors`, updates the pickers and the 2D lookup table (3D and scope read `colors` directly). |
 
-### Snapping
+The custom pickers call `RT.setCustomColors`, save `rt.custom`, then
+`setTheme('custom')` so everything is regenerated.
+
+## Snapping
 
 | Method | What it does |
 |---|---|
 | `snapPos(v, max, free)` | Rounds to the nearest grid line when snapping is on and `free` is false (Alt not held); steps back one line if that exceeds `max`; clamps to `[0, max]`. |
 | `snapAngle(a, free)` | Rounds an angle to the rotation interval when rotation snap is on. |
 
-Used by placing, moving and duplicating (`snapPos`), and by handle drags, Q/E
-and the inspector's rotation slider (`snapAngle`).
+Used by placing, moving, duplicating and path drawing (`snapPos`), and by handle
+drags, Q/E and the inspector's rotation slider (`snapAngle`).
 
-### Saved page state
+## Path drawing (Doppler Zone)
 
 | Method | What it does |
 |---|---|
-| `snapshot()` | JSON of `{ v: 1, tank, objects (without color and start), names (counters), speed, gain, edges, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid }`. |
+| `drawDown(tool, gx, gy, e)` | Starts a draft. Line: `{ a, b }` from the (snapped) point. Circle: `{ c, r: 0 }`. Free: `{ pts }` (never snapped). Pen: adds an anchor to the current pen draft (creating it if needed); clicking within 9 px of the first anchor when there are at least three closes the path and finishes. `keep` remembers Shift. |
+| `drawMove(gx, gy, e)` | Line: move the end. Circle: set the radius (snapped to the grid step when snapping). Free: append a point every 0.8 mm. Pen while dragging: set the new anchor's out handle to the drag and mirror it as the in handle (ignored under 1.5 mm, so a click makes a corner). |
+| `drawUp()` | Line, circle, free: create the path if it is long enough (3 mm), simplifying freehand strokes first (0.6 mm tolerance). Pen: stop dragging, keep drafting. |
+| `finishPen()` | Merges anchors closer than 1.5 mm (a double-click adds two), then creates the path if it has at least two anchors. |
+| `createPath(d)` | `paths.fromDrawing(d)` → `objects.create('path', …)`, add, select, return to the Select tool unless Shift was held. |
+| `cancelDraft()` | Drop the draft (tool change, Esc, right-click, workspace switch). |
+
+## Saved page state
+
+| Method | What it does |
+|---|---|
+| `snapshot()` | JSON `{ v: 2, ws, spaces: { tank, doppler: { tank, objects, visited } }, names, speed, gain, edges, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid }`. Objects are saved without `color` and `start`; path polylines and movers are not part of records. |
 | `save()` | Writes the snapshot to `localStorage['rt.scene']` if it differs from `lastSaved`. Storage errors are ignored. |
-| `readSaved()` | Parses `rt.scene`; returns null unless `v === 1`. |
-| `applySavedSettings(s)` | Validates and applies speed, gain, span, range, fixed value, edges and grid, each clamped or checked against allowed values. |
-| `restoreScene(s)` | Clears, resizes, rebuilds every record with `objects.restore` (skipping invalid ones), restores counters, adds them, resets waves, restores the edges menu and colours. Returns false (and leaves an empty tank) if anything throws, so the caller loads the default preset. |
+| `readSaved()` | Parses `rt.scene`; accepts `v: 1` or `v: 2`. |
+| `applySavedSettings(s)` | Validates and applies speed, gain, span, range, fixed value, edges and grid. |
+| `restoreScene(s)` | Builds both workspaces (a `v: 1` save becomes the Ripple tank, with the Doppler Zone unvisited), rebuilding every record with `objects.restore` (skipping invalid ones), restores counters, enters the saved workspace, restores the edges menu and colours. Returns false if anything throws, so the caller loads the default. |
 
-Other keys: `rt.theme` (theme id) and `rt.panels` (collapsed panels, scope
-height).
+Other keys: `rt.theme` (theme id), `rt.custom` (custom colours) and
+`rt.panels` (collapsed panels, scope height).
 
-### Loop
+## Loop
 
 | Method | What it does |
 |---|---|
 | `rebuild()` | Rasterises if `mediumDirty`; builds emitters if `elementsDirty`. |
-| `advance(steps)` | `rebuild()`, then `steps` × (`sim.step()`, `recorder.record()`). |
-| `frame(now)` | Frame time `dt` (capped at 0.1 s); if running, `stepAcc += speed × dt / DT`, runs the whole steps (at most `MAX_STEPS_PER_FRAME`; surplus is dropped so big tanks slow down rather than spiral), else just rebuilds; draws the visible views and the scope; updates the clock; saves about once a second; schedules the next frame. |
+| `advance(steps)` | `rebuild()`, then `steps` × (`paths.advanceAll`, `sim.step()`, `recorder.record()`). |
+| `frame(now)` | Frame time `dt` (capped at 0.1 s); if running, `stepAcc += speed × dt / DT`, runs the whole steps (at most `MAX_STEPS_PER_FRAME`; surplus dropped so big tanks slow down rather than spiral) and refreshes the panel when a path is selected (live speed); else just rebuilds. Draws the visible views and the scope, updates the clock, saves about once a second. |
 
-### Views and controls
+## Views and controls
 
 | Method | What it does |
 |---|---|
 | `setView(v)` | Updates the buttons and which view containers are hidden, resizes. |
-| `setTool(t)` | Highlights the tool, sets the cursor; the lens tool sets the material menu to Refractive. |
+| `setTool(t)` | Cancels a draft if the tool changes, highlights the tool's buttons, sets the cursor, shows the tool's hint; the lens tool sets the material menu to Refractive. |
 | `setRunning(r)` | Updates state and the Play button. |
 | `resize()` | Resizes the 2D view, 3D view and scope. |
-| `bindToolbar()` | Binds the top bar (playback, views, speed with its log mapping `0.01 × 100^(v/100)`, gain, edges, span, range), tools, tank inputs and Fit to view, grid and snap controls, zoom buttons, colour pickers and Reset, theme and preset menus. Also blurs buttons after clicks so Space never presses them. |
+| `bindToolbar()` | Workspace switch, playback, views, speed (log mapping `0.01 × 100^(v/100)`), gain, edges, span, range, tools, tank size and Fit, grid and snapping, zoom, wave colours, theme menu and custom pickers, presets. Blurs buttons after clicks so Space never presses them. |
 | `bindPanels()` | Collapse buttons and the scope grip; remembers state in `rt.panels`; defines `togglePanel(name)`. |
 
-### Pointer input (2D canvas): `bindCanvas()`
+## Pointer input (2D canvas): `bindCanvas()`
 
 | Event | Behaviour |
 |---|---|
 | wheel | Zoom about the pointer (pinch arrives as ctrl+wheel, with a larger factor). |
-| dblclick | On empty water with the Select tool: fit the view. |
-| pointerdown | Blurs any focused control. Middle button: start panning. Right button: delete the object under the pointer. Placing tool: create an object at the (snapped) point, select it, keep the tool only with Shift, and start moving it. Select tool, in priority order: a handle of the selected object, a tank grip, an object (select and start moving, remembering the grab offset), or empty water (deselect; start panning if zoomed in). |
-| pointermove | No drag: update hover and cursor. Panning: `panBy`. Tank grip: update the preview size. Moving: set the pivot to pointer minus grab offset, snapped. Handle: `apply` it, then snap the angle if it changed. Then `objectChanged` and `inspector.refresh()`. |
-| pointerup / cancel | Apply a tank resize, restore the cursor after panning, or rebuild the panel after an edit. |
+| dblclick | Pen tool: finish the path. Select tool on empty water: fit the view. |
+| pointerdown | Blurs any focused control. Middle: pan. Right: cancel a draft, else delete the object under the pointer. Then by tool: **draw tools** → `drawDown`; **delete** → delete the object under the pointer and start an erase drag; **box select** / **lasso** → start the shape; **object types** → create at the (snapped) point, select, keep the tool only with Shift, start moving it. **Select**, in priority order: a handle of the single selected object; a tank grip; an object (Shift toggles it in the selection; otherwise select it unless already selected, and start a group move led by it, remembering the grab offset); empty water (deselect unless Shift; pan if zoomed in). |
+| pointermove | No drag: hover (Select and Delete tools), the pen's rubber band, the cursor. Pan; tank grip preview; erase (delete whatever is under the pointer); marquee corner; lasso point (every 3 px); draw (`drawMove`). Move: the lead object's pivot follows the pointer, snapped; every selected object moves by the same amount. Handle: `apply`, then snap the angle if it changed. Then `objectChanged` and `inspector.refresh()`. |
+| pointerup / cancel | Finish the tank resize, pan, marquee, lasso or drawing; rebuild the panel after a move or handle drag. |
 
-Helpers: `pointerGrid(e)` (event → tank cells), `pick(gx, gy)` (topmost hit:
-receivers, then sources, then obstacles, newest first; tolerance 7 px),
-`pickHandle(e)` (nearest handle within 10 px), `pickTankGrip(e)` (corner wins
-over edges).
+Helpers: `pointerGrid(e)`, `pick(gx, gy)` (topmost hit: receivers, then
+sources, then paths, then obstacles, newest first; 7 px tolerance),
+`pickHandle(e)` (nearest handle within 10 px), `pickTankGrip(e)`.
 
-### Keys: `bindKeys()`
+## Keys: `bindKeys()`
 
 Ignored while an input, select or textarea has focus.
 
 | Key | Action |
 |---|---|
+| Enter, Backspace/Delete (pen draft) | Finish the path; remove the last anchor (cancelling when none remain). |
 | Space | Play / pause |
 | Delete, Backspace | Delete the selection |
-| Escape | Select tool, deselect |
-| Ctrl/Cmd+D | Duplicate |
-| Q / E | Rotate by 5° (or the snap interval), wrapped to ±180°, snapped; not for point sources and receivers |
-| V P W A H K R Y L B X C N | Tools (see the map in the code) |
+| Escape | Cancel a draft; otherwise Select tool and deselect |
+| Ctrl/Cmd+D | Duplicate the selection |
+| Q / E | Rotate each selected object by 5° (or the snap interval), wrapped to ±180°, snapped; not point sources and receivers |
+| Tool letters | Looked up in `TOOL_KEYS[ws]` |
 | 0, + / =, - | Fit, zoom in, zoom out |
 | [ ] \ | Toggle the tools, Properties and waveform panels |
 | 1 2 3 | 2D, 3D, split |
@@ -149,8 +196,10 @@ Ignored while an input, select or textarea has focus.
 
 - Always call `objectChanged(o)` after editing a record, or the simulation
   will not see the change.
+- `app.objects` is replaced (not mutated) by `removeMany` and `clearAll`;
+  `setWorkspace` copies it back into `spaces` before switching.
 - Settings that must survive a refresh need three places: `snapshot()`,
   `applySavedSettings()` (validated), and the control's initial value in
   `bindToolbar()`.
-- Free keys for new tools: check the key map in `bindKeys()` and the button
-  titles in `index.html`.
+- New tool keys go into the right workspace's `TOOL_KEYS`; the same letter can
+  mean different tools in the two workspaces.

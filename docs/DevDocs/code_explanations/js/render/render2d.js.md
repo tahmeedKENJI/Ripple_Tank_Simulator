@@ -64,9 +64,11 @@ so each cell becomes a smooth patch at any zoom.
 1. `drawField()` and blit the image into the tank rectangle.
 2. `drawGrid()`.
 3. Tank rim; the PML outline (dashed, halfway into the layer) when edges absorb.
-4. Objects, clipped to the tank, sorted obstacles → sources → receivers, via
-   `drawObject(o, selected, hovered)`.
-5. The selected object's pivot and handles (`drawHandles`).
+4. Objects, clipped to the tank, sorted obstacles → paths → sources →
+   receivers, via `drawObject(o, app.isSelected(o), hovered)`; then the path
+   being drawn (`drawDraft`).
+5. The single selected object's pivot and handles (`drawHandles`); the
+   box-select rectangle (`drawMarquee`) and lasso outline (`drawLasso`).
 6. Scale bar (50 mm).
 7. Tank-resize grips (Select tool only) and the live resize preview.
 
@@ -81,7 +83,8 @@ drawn in the theme's `ink` colour.
 
 ## Drawing objects: `drawObject(o, selected, hovered)`
 
-`glow` is the theme's `select` or `hover` colour when applicable.
+`glow` is the theme's `select` colour for every selected object, or the
+`hover` colour (the accent colour while the Delete tool is active).
 `withLocal(o, fn)` translates, rotates and scales the context into the
 object's local frame (1 unit = 1 mm) and passes `px`, the size of one CSS
 pixel in local units, so strokes keep a constant on-screen width.
@@ -96,6 +99,17 @@ pixel in local units, so strokes keep a constant on-screen width.
 | Laser | Housing rectangle behind the face, the face bar over the beam width, dashed rays to the focus and a × at the focus when focused, an arrow. Its label sits at the housing's corner. |
 | Linear array | A faint line, a dot per element, and an arrow rotated by the steering angle. |
 | Point source, headlight | A dot with a ring that pulses gently. |
+| Path (`drawPath`) | In screen space from `paths.poly(o)`: a glow when selected or hovered, a halo, then the curve in the carrier's colour (the theme's `path` colour, dashed, when it carries nothing); filled arrowheads every ~90 px in the direction of travel; a ring at the start of travel; the carrier at `paths.pos(o)` (a dot with a ring for a source, crosshairs for a receiver); the name next to the carrier. |
+
+### Drafts and selection shapes
+
+- `drawDraft(d)`: a dashed accent preview of the path being drawn: the line,
+  the circle, the freehand stroke, or the pen's Bézier segments plus a rubber
+  band to the pointer, with its anchors (the first larger) and handle dots.
+- `drawMarquee(m)`, `drawLasso(pts)`: a faint accent fill and a dashed accent
+  outline.
+- `polyPath(xy, n)`: helper that builds a screen-space path through world
+  points.
 
 Labels (`label()`) are drawn with a halo in the theme's canvas font.
 
@@ -105,7 +119,10 @@ Labels (`label()`) are drawn with a halo in the theme's canvas font.
   The app's `pickHandle()` uses it too.
 - `drawHandles(o)`: the pivot marker (crosshair and ring with a halo, skipped
   for point sources and receivers); rotate handles as accent dots joined to the
-  pivot by a dashed line; other handles as white squares.
+  pivot by a dashed line; Bézier control handles (`ctrl`) as small accent dots
+  joined to their anchor; other handles as white squares.
+  `handlePositions` adds the anchor's screen position (`asx`, `asy`) for
+  control handles.
 
 ## Tank grips
 

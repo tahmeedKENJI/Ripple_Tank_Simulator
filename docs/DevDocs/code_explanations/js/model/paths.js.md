@@ -1,0 +1,154 @@
+# js/model/paths.js
+
+[← Overview](../../README.md)
+
+## Purpose
+
+Everything about Doppler Zone **paths**: the curves drawn in the tank, and the
+point source or receiver that moves along one. It turns a path's shape into a
+world-space polyline with arc length, answers geometric questions about it
+(position at a distance, distance to a point), turns finished drawings into
+path records, provides the editing handles, and runs the **mover**: the
+position, speed and direction of each carrier, advanced once per solver step.
+
+Paths are ordinary object records of type `'path'` (defined in
+[objects.js](objects.js.md)); this file holds the path-specific logic so that
+objects.js stays general. It is loaded right after objects.js and uses
+`RT.objects.toWorld` and `RT.objects.blob` at run time.
+
+## Exports: `RT.paths`
+
+| Name | Meaning |
+|---|---|
+| `VMAX` | 600 mm/s: the speed limit (Mach 2, and one cell per step at 600 steps/s). |
+| `poly(o)` | The cached world polyline `{ xy, cum, n, length, closed }`. |
+| `invalidate(o)` | Drop the cache after an edit; keep the mover within the new length. |
+| `pointAt(o, s)` | World point at arc length `s`. |
+| `tangentAt(o, s)` | Unit direction of the path at `s`. |
+| `distanceTo(o, x, y)` | Shortest distance from a world point to the path. |
+| `boundRadius(o)` | Radius around the pivot containing the path. |
+| `simplify(pts, tol)` | Ramer-Douglas-Peucker simplification (freehand strokes). |
+| `fromDrawing(d)` | Turn a finished drawing into `{ x, y, opts }` for `RT.objects.create('path', …)`. |
+| `handles(o)` | Editing handles, in the format of `RT.objects.handles`. |
+| `isClosed(o)` | Is the shape a loop? |
+| `reset(o)`, `resetAll(objects)` | Put carriers back at the start at their start speed. |
+| `advance(o, dt)` | Move one carrier by `dt` seconds. |
+| `advanceAll(objects, sim, dt)` | Move every carrier, then move each moving source's driven cells. |
+| `pos(o)` | Current world position of the carrier. |
+| `speedNow(o)` | Current speed of the carrier. |
+| `info(o)` | "Path length … · now … mm/s (Mach …)" for the Properties panel. |
+
+## Shapes
+
+Every shape is stored in the path's **local frame**: origin at its pivot
+(`o.x`, `o.y`), rotated by `o.angle`. Moving or rotating a path therefore only
+changes `x`, `y` or `angle`, like any other object.
+
+| `o.shape` | Stored as | Notes |
+|---|---|---|
+| `'line'` | `pts: [[x, y], [x, y]]` | Two end points. |
+| `'circle'` | `r` | Centre at the pivot. Starts at local (r, 0) and runs towards increasing angle, which is clockwise on screen (y points down). Always closed. |
+| `'pen'` | `anchors: [{ x, y, ix, iy, ox, oy }]`, `closed` | Cubic Bézier segments: from anchor a to b the control points are `a + (ox, oy)` and `b + (ix, iy)`. A closed pen path with at least three anchors adds a segment back to the first. |
+| `'free'` | `pts: [[x, y], …]` | A simplified freehand polyline. Open. |
+
+## The polyline: `poly(o)`
+
+`localSamples(o)` (private) samples the shape in local coordinates:
+
+- line and free: the stored points;
+- circle: `max(32, ⌈2πr / 2⌉)` points around, repeating the first at the end;
+- pen: each Bézier segment in `max(6, ⌈length estimate / 2⌉)` steps (the
+  estimate is the control polygon's length), so samples are at most about
+  2 mm apart.
+
+`poly(o)` converts the samples to world coordinates with `toWorld`, computes
+the cumulative arc length `cum[k]`, and caches the result in a `WeakMap` keyed
+by the record. The cache lives outside the record, so it is never saved and
+disappears with the object. `invalidate(o)` must be called after any edit that
+changes the shape, position or angle; `app.objectChanged()` and
+`app.resizeTank()` do this.
+
+`pointAt(o, s)` finds the segment containing `s` by binary search on `cum` and
+interpolates linearly. Because the polyline is dense, linear interpolation is
+smooth enough for motion.
+
+## Creating paths from drawings: `fromDrawing(d)`
+
+The app's draw tools build a draft in world coordinates; when it is finished,
+`fromDrawing` returns the pivot and the shape relative to it:
+
+| Draft | Pivot | Stored shape |
+|---|---|---|
+| `{ shape: 'line', a, b }` | Midpoint | Ends relative to the midpoint |
+| `{ shape: 'circle', c, r }` | Centre | `r` |
+| `{ shape: 'pen', anchors, closed }` | Centre of the anchors' bounding box | Anchors relative to it (handle offsets unchanged) |
+| `{ shape: 'free', pts }` | Centre of the bounding box | Points relative to it |
+
+## Motion
+
+Mover state lives in a second `WeakMap`: `{ s, v, dir }`, the arc position
+(0 to length), the current speed and the direction of travel (+1 or −1). It is
+created on first use at `s = 0`, `v` = the set speed.
+
+### `advance(o, dt)`
+
+Per solver step (`dt` = 1/600 s):
+
+1. `v0` = the set speed (clamped to 0–`VMAX`); `accel` = `o.accel` with
+   *Acceleration*, else 0.
+2. Constant velocity: `v = v0`. Acceleration: `v += accel × dt`, clamped to
+   0–`VMAX`.
+3. If `v` has reached 0 while decelerating (and `v0 > 0`), the pass ends where
+   the carrier stopped: *Oscillate* turns round, *Sweep* jumps back to the
+   start; speed returns to `v0`.
+4. Otherwise `s += dir × v × dt`. At the end of the path: *Oscillate* reflects
+   (`s = 2L − s`, `dir = −1`); *Sweep* jumps to the start, or for a closed path
+   wraps round (`s −= L`). At the start while going back: reflect forward.
+   Every new pass restarts at `v0`.
+
+`pos(o)` maps `s` to a position, using `L − s` when the direction is
+*Reverse*.
+
+### `advanceAll(objects, sim, dt)`
+
+Called by the app before every solver step. It advances every path that
+carries something, then, for each simulation element with a `mover`
+(the moving point sources built by `objects.buildElements`), replaces the
+element's cells and weights with a fresh `blob` at the carrier's new position.
+Moving receivers need nothing here: the recorder samples at `pos(o)` after the
+step.
+
+### Why the moving source is physically right
+
+A source element keeps a running sum `acc` of its signal and adds
+`acc × weights` to the surface height each step (see
+[simulation.js](../core/simulation.js.md)). Moving the weights while keeping the
+running sum makes it a moving *mass source* with strength `acc(t)`: the
+standard model of a moving monopole in acoustics. Its waves show the textbook
+Doppler shifts: measured 25.05 / 16.66 Hz against 25.00 / 16.67 Hz for a 20 Hz
+source at Mach 0.2 ahead and behind, 33.71 / 14.27 against 33.33 / 14.29 at
+Mach 0.4, and 11.95 / 28.05 against 12 / 28 Hz for a receiver moving at Mach 0.4
+away from and towards a still source. A 20-second oscillating run stayed
+bounded, with no drift.
+
+At Mach 0.6 the wave ahead measured 52.8 Hz instead of 50: its wavelength is
+squeezed to 6 mm, below the grid's ~8 mm resolution limit, where numerical
+dispersion slows it.
+
+## Editing: `handles(o)`
+
+| Shape | Handles |
+|---|---|
+| Line | Each end point; sets it to the pointer's local position. |
+| Circle | One at local (r, 0); sets `r` to the pointer's distance (3–2000). |
+| Pen | Each anchor (moves the anchor; its handles move with it). For smooth anchors, both control points, flagged `ctrl: true` with the anchor's position (`ax`, `ay`) so the renderer can draw the link line. Dragging one sets it and mirrors the other, keeping the curve smooth. |
+| Free | None. |
+
+## Pitfalls
+
+- Call `invalidate(o)` after changing anything geometric, or the motion and
+  drawing will use the old shape.
+- The mover state and the polyline cache are not part of the record: they are
+  rebuilt on load and reset by Reset waves.
+- Keep `VMAX` at or below 600 mm/s: above one cell per step the blob would
+  skip cells.

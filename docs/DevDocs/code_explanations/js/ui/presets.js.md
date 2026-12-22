@@ -16,10 +16,11 @@ recipe that returns fresh object records.
 | `label` | Text in the menu. |
 | `tank` | Optional `[W, H]` in mm; the app resizes the tank to it first. Without it the size is kept. |
 | `build(W, H)` | Returns an array of new records (made with `RT.objects.create`), laid out for the tank size. |
+| `ws` | Optional workspace: `'doppler'` lists the preset in the Doppler Zone's menu; default `'tank'`. |
 
-`app.loadPreset(key)` clears the tank (resetting the name counters), resizes,
-adds the records, deselects and resets the waves. The menu lists presets in
-object-key order.
+`app.loadPreset(key)` clears the active workspace's tank (resetting the name
+counters), resizes, adds the records, deselects and resets the waves.
+`app.fillPresets()` lists the active workspace's presets, in object-key order.
 
 ## The presets
 
@@ -36,6 +37,17 @@ object-key order.
 | `sandbox` | Obstacle sandbox | 400 × 250 | Point source (18 Hz); opaque box, reflective circle, refractive box (*n* = 1.8, 20°); two receivers. |
 | `fdm` | Multi-tone (FDM) | 400 × 250 | Full-span line source with tones 12, 20 and 30 Hz; a double slit; R1; a 24-element image-mode receiver array. |
 | `empty` | Empty tank (keep size) | kept | Nothing. |
+
+Doppler Zone presets (`ws: 'doppler'`):
+
+| Key | Label | Tank | Contents |
+|---|---|---|---|
+| `doppler-pass` | Passing source | 600 × 320 | 400 mm line path carrying a 20 Hz source at 120 mm/s (Mach 0.4), sweeping; receivers on the line ahead (R1) and behind (R2). |
+| `doppler-mach` | Supersonic source (Mach cone) | 700 × 320 | 560 mm line path, 15 Hz source at 450 mm/s (Mach 1.5); one receiver off the path. |
+| `doppler-circle` | Circling source | 600 × 360 | Circle path (r = 80) carrying a 15 Hz source at 150 mm/s; a receiver outside. |
+| `doppler-observer` | Moving receiver | 600 × 320 | Stationary 20 Hz point source; a receiver oscillating along a 300 mm line at 150 mm/s. |
+| `doppler-accel` | Accelerating source | 600 × 320 | 440 mm line path; 18 Hz source starting at 20 mm/s, accelerating at 150 mm/s². |
+| `doppler-empty` | Empty tank (keep size) | kept | Nothing. |
 
 The helper `C(...)` is shorthand for `RT.objects.create`. Options such as
 `angleDeg`, `material`, `tones` and type parameters are passed straight
