@@ -25,6 +25,7 @@ per source and receiver, scrolling with simulated time.
 | `sync(objects)` | Adds buffers for new sources and receivers, replaces them when a receiver array's element count changes, drops them for removed objects. Called by the app whenever objects are added, removed or a receiver array changes. |
 | `record(sim, objects)` | After each step: sources (moving or not) record `RT.signal(o, time)`; receivers `sim.sample(x, y)`; moving receivers sample at `RT.paths.pos(o)`; receiver arrays sample each element position. Advances `head`. |
 | `clear()` | Zeroes everything (Reset waves). |
+| `reset()` | Drops every buffer (the wave speed changed `HISTORY`); the next `sync()` allocates new ones. |
 | `channelCount(id)` | Number of channels for an object. |
 | `latest(id, n, out, ch)` | Copies the newest n samples of one channel into `out`, oldest first, zero-padded if fewer exist. |
 
@@ -62,7 +63,8 @@ jitter. Floors: 0.05 for sources, 0.01 for receivers.
 ## `draw()`
 
 1. Fill the background; show a hint if there are no sources or receivers.
-2. `n` = samples in the span (`scopeSpan / DT`).
+2. Reallocate the scratch array if `HISTORY` changed; `n` = samples in the
+   span (`scopeSpan / DT`).
 3. Compute every lane's peak over the span (all channels), then the shared
    receiver scale.
 4. Time grid: ticks every 0.05, 0.1 or 0.25 s depending on the span, aligned to

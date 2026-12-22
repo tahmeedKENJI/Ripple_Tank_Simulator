@@ -2,6 +2,9 @@
 // returns a fresh list of objects laid out for that size.
 (function () {
   const C = (...a) => RT.objects.create(...a);
+  // Doppler presets give speeds as Mach numbers so they keep their meaning
+  // at any wave speed (Tank panel): M(0.4) is 0.4 x the current wave speed.
+  const M = (mach) => Math.round(mach * RT.const.C_CELLS);
 
   RT.presets = {
     'double-slit': {
@@ -130,7 +133,7 @@
       build: (W, H) => [
         // A 20 Hz source at Mach 0.4 sweeps left to right. R1 ahead hears a
         // higher pitch (about 33 Hz), R2 behind a lower one (about 14 Hz).
-        C('path', W / 2, H / 2, { shape: 'line', pts: [[-200, 0], [200, 0]], carries: 'source', freq: 20, speed: 120 }),
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-200, 0], [200, 0]], carries: 'source', freq: 20, speed: M(0.4) }),
         C('receiver', W - 40, H / 2),
         C('receiver', 40, H / 2),
       ],
@@ -141,7 +144,7 @@
       tank: [700, 320],
       build: (W, H) => [
         // Faster than the waves (Mach 1.5): the wavefronts pile up into a cone.
-        C('path', W / 2, H / 2, { shape: 'line', pts: [[-280, 0], [280, 0]], carries: 'source', freq: 15, speed: 450 }),
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-280, 0], [280, 0]], carries: 'source', freq: 15, speed: M(1.5) }),
         C('receiver', W / 2 + 100, H / 2 + 100),
       ],
     },
@@ -150,7 +153,7 @@
       label: 'Circling source',
       tank: [600, 360],
       build: (W, H) => [
-        C('path', W / 2 - 80, H / 2, { shape: 'circle', r: 80, carries: 'source', freq: 15, speed: 150 }),
+        C('path', W / 2 - 80, H / 2, { shape: 'circle', r: 80, carries: 'source', freq: 15, speed: M(0.5) }),
         C('receiver', W - 70, H / 2),
       ],
     },
@@ -161,7 +164,7 @@
       build: (W, H) => [
         // A stationary source; the receiver runs back and forth towards and away from it.
         C('point', 70, H / 2, { freq: 20 }),
-        C('path', W / 2 + 60, H / 2, { shape: 'line', pts: [[-150, 0], [150, 0]], carries: 'receiver', speed: 150, replay: 'oscillate' }),
+        C('path', W / 2 + 60, H / 2, { shape: 'line', pts: [[-150, 0], [150, 0]], carries: 'receiver', speed: M(0.5), replay: 'oscillate' }),
       ],
     },
     'doppler-accel': {
@@ -170,9 +173,28 @@
       tank: [600, 320],
       build: (W, H) => [
         // Starts slow and speeds up along the path; the pitch ahead keeps rising.
-        C('path', W / 2, H / 2, { shape: 'line', pts: [[-220, 0], [220, 0]], carries: 'source', freq: 18, motion: 'accel', speed: 20, accel: 150 }),
+        // (Acceleration scales with the wave speed squared, so it reaches the
+        // same Mach number at the same point on the path.)
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-220, 0], [220, 0]], carries: 'source', freq: 18, motion: 'accel', speed: M(0.067), accel: Math.min(1000, Math.round(150 * (RT.const.C_CELLS / 300) ** 2)) }),
         C('receiver', W - 30, H / 2),
       ],
+    },
+    'doppler-slit': {
+      ws: 'doppler',
+      label: 'Moving source behind a slit',
+      tank: [600, 320],
+      build: (W, H) => {
+        // The source runs up and down behind a wall with a narrow slit. The
+        // slit re-radiates what reaches it, so R1 beyond the wall hears the
+        // pitch shifted by the source's motion towards and away from the slit.
+        const wallX = 300, gap = 16;
+        const seg = (y0, y1) => C('line', wallX, (y0 + y1) / 2, { length: y1 - y0, thickness: 4, angleDeg: 90 });
+        return [
+          seg(-20, H / 2 - gap / 2), seg(H / 2 + gap / 2, H + 20),
+          C('path', 150, H / 2, { shape: 'line', pts: [[0, -110], [0, 110]], carries: 'source', freq: 15, speed: M(0.4), replay: 'oscillate' }),
+          C('receiver', W - 70, H / 2),
+        ];
+      },
     },
     'doppler-empty': { ws: 'doppler', label: 'Empty tank (keep size)', build: () => [] },
   };

@@ -15,7 +15,9 @@
   /** Tool keys per workspace (selection tools are shared). */
   const TOOL_KEYS = {
     tank: { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', p: 'point', w: 'linesrc', a: 'array', h: 'headlight', k: 'laser', r: 'receiver', y: 'rxarray', l: 'line', b: 'parabola', x: 'box', c: 'circle', n: 'lens' },
-    doppler: { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', l: 'dline', c: 'dcircle', g: 'pen', f: 'free', p: 'point', r: 'receiver' },
+    // Obstacles share the tank's keys, except Line and Circle (taken by the
+    // draw tools), which move to Shift+L and Shift+C.
+    doppler: { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', l: 'dline', c: 'dcircle', g: 'pen', f: 'free', p: 'point', r: 'receiver', L: 'line', b: 'parabola', x: 'box', C: 'circle', n: 'lens' },
   };
 
   /** Doppler Zone draw tools and the path shape each one makes. */
@@ -54,8 +56,9 @@
       this.selection = [];
       this.tool = 'select';
       this.running = true;
-      // Playback speed as a fraction of real time (1 = 600 steps per second).
+      // Playback speed as a fraction of real time (1 = 2 x wave speed steps per second).
       this.speed = 0.1;
+      this.waveSpeed = K.C_DEFAULT; // open-water wave speed, mm/s (shared by both workspaces)
       this.stepAcc = 0;
       this.lastFrame = null;
       this.gain = 2.5;
@@ -207,6 +210,36 @@
     }
 
     /**
+     * Set the open-water wave speed (mm/s) for both workspaces. The solver
+     * keeps its Courant number, so this changes how long one step lasts:
+     * source elements (quarter-wave spacings, delays), the waveform history
+     * and the path speed limit follow, and the waves restart.
+     */
+    setWaveSpeed(c) {
+      c = RT.setWaveSpeed(c);
+      const changed = c !== this.waveSpeed;
+      this.waveSpeed = c;
+      if (changed) {
+        this.recorder.reset();
+        this.recorder.sync(this.objects);
+        this.elementsDirty = true;
+        this.resetWaves();
+        this.inspector.build(); // wavelengths, resolution warning and the path speed limit
+      }
+      this.showWaveSpeed();
+    }
+
+    /** Wave speed controls and the line under them. */
+    showWaveSpeed() {
+      const c = this.waveSpeed;
+      $('#waveSpeed').value = c;
+      if (document.activeElement !== $('#waveSpeedNum')) $('#waveSpeedNum').value = c;
+      const sharp = Math.floor(c / K.MIN_CELLS_PER_WAVE); // highest frequency with >= 6 cells per wavelength
+      $('#waveInfo').textContent = (sharp >= K.FREQ_MAX ? `Every frequency up to ${K.FREQ_MAX} Hz stays sharp` : `Waves stay sharp up to ${sharp} Hz`)
+        + ` · paths move at up to ${2 * c} mm/s (Mach 2).`;
+    }
+
+    /**
      * Resize the tank (anchored top-left). The water in the overlap is kept;
      * objects whose centre would fall outside are pulled back inside.
      */
@@ -242,6 +275,11 @@
       this.r2d.hover = null;
       document.body.dataset.ws = ws;
       document.querySelectorAll('#wsSeg button').forEach((b) => b.classList.toggle('on', b.dataset.workspace === ws));
+      // Shared tool buttons whose shortcut differs per workspace ("tank key|doppler key").
+      document.querySelectorAll('.tool[data-keys]').forEach((b) => {
+        if (!b.dataset.base) b.dataset.base = b.title;
+        b.title = `${b.dataset.base} (${b.dataset.keys.split('|')[ws === 'tank' ? 0 : 1]})`;
+      });
       this.resizeTank(sp.tank[0], sp.tank[1]);
       for (const o of this.objects) if (o.type === 'path') RT.paths.invalidate(o);
       this.mediumDirty = this.elementsDirty = true;
@@ -350,7 +388,7 @@
         ws: this.ws,
         spaces,
         names: O.exportCounters(),
-        speed: this.speed, gain: this.gain, edges: this.sim.edges,
+        speed: this.speed, gain: this.gain, edges: this.sim.edges, waveSpeed: this.waveSpeed,
         scopeSpan: this.scopeSpan, scopeRange: this.scopeRange, scopeFixed: this.scopeFixed,
         colors: this.colors, view: this.view, running: this.running, grid: this.grid,
       });
@@ -378,6 +416,7 @@
       if (['auto', 'shared', 'fixed'].includes(s.scopeRange)) this.scopeRange = s.scopeRange;
       if (Number.isFinite(s.scopeFixed) && s.scopeFixed > 0) this.scopeFixed = s.scopeFixed;
       if (s.edges === 'absorb' || s.edges === 'reflect') this.sim.edges = s.edges;
+      if (Number.isFinite(s.waveSpeed)) this.waveSpeed = RT.setWaveSpeed(s.waveSpeed);
       const g = s.grid || {};
       this.grid = {
         step: num(g.step, 2, 200, this.grid.step),
@@ -554,6 +593,14 @@
       fixedBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') fixedBox.blur(); });
       syncRange();
 
+      // Wave speed (slider and number box; both restart the waves)
+      const ws = $('#waveSpeed'), wsNum = $('#waveSpeedNum');
+      for (const box of [ws, wsNum]) { box.min = K.C_MIN; box.max = K.C_MAX; }
+      ws.addEventListener('input', () => this.setWaveSpeed(+ws.value));
+      wsNum.addEventListener('change', () => { const v = parseFloat(wsNum.value); this.setWaveSpeed(Number.isFinite(v) ? v : this.waveSpeed); wsNum.value = this.waveSpeed; });
+      wsNum.addEventListener('keydown', (e) => { if (e.key === 'Enter') wsNum.blur(); });
+      this.showWaveSpeed();
+
       // Tank size
       const applySize = () => this.resizeTank(+$('#tankW').value || this.sim.W, +$('#tankH').value || this.sim.H);
       for (const id of ['#tankW', '#tankH']) {
@@ -666,9 +713,11 @@
       const panels = { tools: '#tools', inspector: '#inspector', scope: '#scopePanel' };
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem('rt.panels') || '{}'); } catch (e) { /* ignore */ }
+      const store = () => { try { localStorage.setItem('rt.panels', JSON.stringify(saved)); } catch (e) { /* ignore */ } };
       const set = (name, collapsed) => {
         const el = $(panels[name]);
         el.classList.toggle('collapsed', collapsed);
+        document.querySelector(`.side-grip[data-panel="${name}"]`)?.classList.toggle('hidden', collapsed);
         const btn = el.querySelector('.collapse-btn');
         btn.setAttribute('aria-expanded', String(!collapsed));
         btn.title = (collapsed ? 'Show ' : 'Hide ') + btn.dataset.label;
@@ -700,6 +749,49 @@
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', up);
       });
+      // Side panel widths: drag the grip on the panel's inner edge; double-click resets.
+      const WIDTH = { tools: [170, 440], inspector: [240, 620] };
+      const setW = (name, w) => {
+        const el = $(panels[name]);
+        if (w == null) {
+          el.style.removeProperty('--w');
+          delete saved[name + 'W'];
+        } else {
+          // Keep at least 360 px for the tank between the two panels.
+          const other = $(panels[name === 'tools' ? 'inspector' : 'tools']).getBoundingClientRect().width;
+          const [lo, hi] = WIDTH[name];
+          w = Math.round(RT.clamp(w, lo, Math.max(lo, Math.min(hi, window.innerWidth - other - 360))));
+          el.style.setProperty('--w', w + 'px');
+          saved[name + 'W'] = w;
+        }
+        store();
+        this.resize();
+      };
+      for (const name of ['tools', 'inspector']) {
+        if (Number.isFinite(saved[name + 'W'])) setW(name, saved[name + 'W']);
+        const g = document.querySelector(`.side-grip[data-panel="${name}"]`);
+        const dir = name === 'tools' ? 1 : -1; // the inspector grows as its left edge moves left
+        g.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const x0 = e.clientX, w0 = $(panels[name]).getBoundingClientRect().width;
+          g.setPointerCapture(e.pointerId);
+          g.classList.add('dragging');
+          document.body.classList.add('resizing-x');
+          const move = (ev) => setW(name, w0 + dir * (ev.clientX - x0));
+          const up = () => {
+            g.classList.remove('dragging');
+            document.body.classList.remove('resizing-x');
+            g.removeEventListener('pointermove', move);
+            g.removeEventListener('pointerup', up);
+            g.removeEventListener('pointercancel', up);
+          };
+          g.addEventListener('pointermove', move);
+          g.addEventListener('pointerup', up);
+          g.addEventListener('pointercancel', up);
+        });
+        g.addEventListener('dblclick', () => setW(name, null));
+      }
       this.togglePanel = (name) => set(name, !$(panels[name]).classList.contains('collapsed'));
     }
 
@@ -1016,7 +1108,8 @@
           }
           this.inspector.refresh();
         } else {
-          const t = TOOL_KEYS[this.ws][e.key.toLowerCase()];
+          const keys = TOOL_KEYS[this.ws];
+          const t = keys[e.key] || keys[e.key.toLowerCase()]; // exact case first (Shift+L), then plain
           if (t && !e.ctrlKey && !e.metaKey) this.setTool(t);
         }
         if (e.key === '0') this.r2d.resetView();

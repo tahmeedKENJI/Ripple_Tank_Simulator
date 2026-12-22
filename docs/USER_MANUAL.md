@@ -9,10 +9,11 @@ name in the top bar:
 - **Ripple tank**: sources, receivers and obstacles that stay where you put
   them. Sections 3–13 describe it.
 - **Doppler Zone**: sources and receivers that move along paths you draw, to
-  show the Doppler effect. See [section 14](#14-the-doppler-zone).
+  show the Doppler effect, with the same obstacles as the Ripple tank. See
+  [section 14](#14-the-doppler-zone).
 
 Each workspace keeps its own objects and tank size; everything else (playback,
-views, grid, themes) is shared.
+wave speed, views, grid, themes) is shared.
 
 ## Contents
 
@@ -63,7 +64,7 @@ On first start, the tank opens with the **Double slit** preset, running at
 | Area | Where | What it holds |
 |---|---|---|
 | Top bar | Top | The workspace switch (Ripple tank / Doppler Zone), Play/Pause, Step, Reset waves, Clear tank, the clock, the view switch (2D top / 3D / Split), Speed, Gain, Edges and the preset menu. |
-| Tools panel | Left | Editing and selection tools; the workspace's own tools (sources, receivers and obstacles in the Ripple tank; path drawing and stationary sources and receivers in the Doppler Zone); tank size; grid and snapping; appearance; a short help box. |
+| Tools panel | Left | Editing and selection tools; the workspace's own tools (sources and receivers in the Ripple tank; path drawing and stationary sources and receivers in the Doppler Zone); obstacles (both workspaces); tank size and wave speed; grid and snapping; appearance; a short help box. |
 | Tank view | Centre | The water, in the 2D top view, the 3D view, or both side by side. |
 | Waveform panel | Bottom | A scrolling scope with one lane per source and per receiver. |
 | Properties panel | Right | Every setting of the selected object, and the list of all objects. |
@@ -97,7 +98,11 @@ This section describes the Ripple tank's tools. The Doppler Zone's are in
 
 Obstacles are created with the material chosen in the **Material** menu above
 the obstacle tools (Reflective, Opaque (absorbing) or Refractive). Picking the
-**Lens** tool sets that menu to Refractive.
+**Lens** tool sets that menu to Refractive. The obstacle tools are the same in
+both workspaces; in the Doppler Zone, Line and Circle use
+<kbd>Shift</kbd>+<kbd>L</kbd> and <kbd>Shift</kbd>+<kbd>C</kbd> (plain
+<kbd>L</kbd> and <kbd>C</kbd> draw paths there). Each tool's tooltip shows the
+key for the current workspace.
 
 You can add any number of sources, receivers and obstacles.
 
@@ -242,7 +247,7 @@ Every source has these settings:
 
 | Setting | Range | Meaning |
 |---|---|---|
-| Frequency | 3–40 Hz | The main frequency. At 0.3 m/s wave speed, 15 Hz gives a 20 mm wavelength. |
+| Frequency | 3–100 Hz | The main frequency. At the default wave speed (300 mm/s), 15 Hz gives a 20 mm wavelength. The wavelength line warns when a frequency is too high for the grid at the current wave speed (see below). |
 | Amplitude | 0–3 | Drive strength. 0 silences the main tone. |
 | Phase | −180° to 180° | Phase offset of the main tone. Equal-frequency sources stay in step with each other, so phase sets their relative timing. |
 | Waveform | Continuous sine / Repeating pulse | *Continuous sine* ramps up smoothly over two periods, then runs steadily. *Repeating pulse* sends a short burst (a few cycles under a smooth envelope). |
@@ -252,6 +257,23 @@ Every source has these settings:
 
 Sources are "soft": they add energy to the water without blocking it, so waves
 pass through a source without scattering.
+
+### High frequencies and the grid
+
+The water is simulated on a 1 mm grid, so a wave needs several cells per
+wavelength to travel properly. The wavelength is the wave speed divided by the
+frequency (300 / *f* mm at the default speed). Below the selected source's
+wavelength line, a warning appears when any of its tones is shorter than 6 mm:
+
+- below 6 mm, the wave travels measurably too slowly, and faster diagonally
+  than along the grid;
+- at about 3 mm it barely leaves the source at all (at the default speed, that
+  is 100 Hz).
+
+To use high frequencies, raise the **Wave speed** in the Tank section
+([section 10](#10-the-tank)): at 600 mm/s everything up to 100 Hz stays
+sharp. The line under the wave speed control shows the highest sharp
+frequency.
 
 ### Point
 
@@ -329,8 +351,8 @@ multiplexing). Its main frequency, amplitude and phase are tone 1.
 
 - Click **Add tone** in the source's Properties panel to add another tone (up
   to 8 extra, 9 in total). A new tone starts 5 Hz above the highest so far
-  (or below the lowest, if that would pass 40 Hz) with the main amplitude.
-- Each tone row has its own **frequency** (3–40 Hz), **amplitude** (0–3) and
+  (or below the lowest, if that would pass 100 Hz) with the main amplitude.
+- Each tone row has its own **frequency** (3–100 Hz), **amplitude** (0–3) and
   **phase** (−180° to 180°). Click × on a row to remove that tone.
 - The source sends the sum of all its tones. Its waveform lane shows that sum.
 - The wavelength line lists every tone's wavelength.
@@ -404,6 +426,26 @@ The tank is measured in millimetres; one simulation cell is 1 mm.
   kept, and objects that would end up outside are pulled back to the edge.
 - **Edges** (top bar): absorbing or reflective, see [section 3](#3-running-the-simulation).
 - A 50 mm scale bar sits in the 2D view's bottom-left corner.
+
+### Wave speed
+
+**Wave speed**, under the tank size, sets how fast waves travel in open water:
+50 to 1000 mm/s, default 300 mm/s (about a real shallow ripple tank). Drag the
+slider or type a value and press <kbd>Enter</kbd>.
+
+- It applies to both workspaces and is saved with the page.
+- Changing it restarts the waves (the objects stay).
+- Every wavelength changes with it: the wavelength is the wave speed divided by
+  the frequency. Refractive materials still slow the wave by their index.
+- Higher speeds let higher frequencies stay sharp: a wave needs about 6 mm per
+  wavelength on the 1 mm grid. The line under the control shows the highest
+  sharp frequency and the top speed for moving paths.
+- In the Doppler Zone, the Mach number is the path speed divided by the wave
+  speed, and paths can move at up to twice the wave speed (Mach 2).
+- A higher wave speed means more simulation steps per simulated second
+  (twice the wave speed: 600 steps per second at 300 mm/s). Playback at 1×
+  may then run slower than real time, especially in a big tank; the clock
+  always shows simulated time.
 
 ## 11. Grid and snapping
 
@@ -492,8 +534,10 @@ The Doppler Zone is a second workspace for things that move. You draw paths,
 and a path can carry a point source (Tx) or a point receiver (Rx) that travels
 along it. A moving source squeezes the waves ahead of it and stretches them
 behind (the Doppler effect); a moving receiver meets the waves faster or slower
-than they arrive. Faster than the waves (above 300 mm/s), a source leaves a
-V-shaped wake: a Mach cone.
+than they arrive. Faster than the waves (above the wave speed, 300 mm/s by
+default), a source leaves a V-shaped wake: a Mach cone. Obstacles work here as
+in the Ripple tank, so moving sources can reflect off walls, pass slits or
+shine through lenses.
 
 Click **Doppler Zone** in the top bar to switch. The first time, it opens with
 the *Passing source* preset. Its objects and tank size are kept separately from
@@ -514,6 +558,15 @@ waves restart).
 | Free draw | <kbd>F</kbd> | Press and drag to draw a freehand path; it is smoothed slightly when you let go. |
 | Point source | <kbd>P</kbd> | A source that stays where you put it (same settings as in the Ripple tank). |
 | Receiver | <kbd>R</kbd> | A receiver that stays where you put it. |
+| Material menu | | The material for new obstacles, as in the Ripple tank. |
+| Line (obstacle) | <kbd>Shift</kbd>+<kbd>L</kbd> | A straight wall (see [section 9](#9-obstacles)). |
+| Parabola | <kbd>B</kbd> | A parabolic wall. |
+| Box | <kbd>X</kbd> | A rectangular block. |
+| Circle (obstacle) | <kbd>Shift</kbd>+<kbd>C</kbd> | A round block. |
+| Lens | <kbd>N</kbd> | A biconvex lens (sets the material to Refractive). |
+
+Obstacles are placed with a click, like in the Ripple tank, and stay still:
+only path carriers move.
 
 A hint above the bottom of the tank explains the active drawing or selection
 tool. With **Snap to grid** on, line ends, circle centres and radii, and pen
@@ -563,16 +616,16 @@ Select a path to see its settings in the Properties panel:
 | Carries | Nothing (path only) / Point source (Tx) / Point receiver (Rx) | What moves along the path. A path that carries something takes the next source or receiver colour and gets a waveform lane. |
 | Frequency, Amplitude, Phase, Waveform, Pulse every, Tones (FDM) | as for sources | Shown when the path carries a source: the same settings as a point source in the Ripple tank ([sections 6](#6-sources) and [7](#7-multiple-frequencies-fdm)). |
 | Velocity | Constant velocity / Acceleration | How the speed behaves along the path. |
-| Speed | 0–600 mm/s | With constant velocity, the speed. With acceleration, the speed at the start of each pass. 300 mm/s is the wave speed (Mach 1). |
-| Acceleration | −1000 to 1000 mm/s² | Shown with *Acceleration*. Positive speeds the carrier up during each pass, negative slows it down. The speed never goes above 600 mm/s. |
+| Speed | 0 to twice the wave speed (0–600 mm/s by default) | With constant velocity, the speed. With acceleration, the speed at the start of each pass. The wave speed itself (300 mm/s by default) is Mach 1. |
+| Acceleration | −1000 to 1000 mm/s² | Shown with *Acceleration*. Positive speeds the carrier up during each pass, negative slows it down. The speed never goes above twice the wave speed. |
 | Replay | Sweep / Oscillate | *Sweep*: travel from the start to the end, then jump back to the start and go again (a closed path, such as a circle, simply keeps going round). *Oscillate*: travel to the end, turn round, travel back, and so on. |
 | Direction | Forward / Reverse | *Reverse* travels the path from its end to its start. |
 | Radius | 3 mm up to half the tank's larger side | Circle paths only. |
 | Rotation | −180° to 180° | Turns the whole path about its pivot. |
 
 Below the settings, a line shows the path's length and, while it carries
-something, its current speed and Mach number (speed ÷ 300 mm/s), updated as it
-moves.
+something, its current speed and Mach number (speed ÷ wave speed), updated as
+it moves.
 
 Every pass starts at the set **Speed**. With **Acceleration**, the speed then
 changes steadily during the pass: speeding up (positive) or slowing down
@@ -584,6 +637,9 @@ Moving sources and receivers go back to the start of their paths when you press
 
 ### Doppler Zone presets
 
+Speeds in these presets are set as Mach numbers, so they mean the same at any
+wave speed; the values below are for the default 300 mm/s.
+
 | Preset | What it shows |
 |---|---|
 | Passing source | A 20 Hz source sweeping along a line at 120 mm/s (Mach 0.4). The receiver ahead (R1) hears about 33 Hz, the one behind (R2) about 14 Hz. |
@@ -591,13 +647,14 @@ Moving sources and receivers go back to the start of their paths when you press
 | Circling source | A 15 Hz source going round a circle at 150 mm/s, with a receiver outside: the pitch it hears rises and falls once per lap. |
 | Moving receiver | A stationary 20 Hz source; a receiver oscillates towards and away from it at 150 mm/s and hears 30 Hz and 10 Hz in turn. |
 | Accelerating source | A source that starts at 20 mm/s and speeds up at 150 mm/s² along each pass; the pitch ahead keeps rising. |
+| Moving source behind a slit | A 15 Hz source oscillating up and down behind a wall with a 16 mm slit. The slit passes on what reaches it, so R1 beyond the wall hears the pitch swing between about 12 and 19 Hz as the source moves towards and away from the slit. |
 | Empty tank (keep size) | Removes everything, keeps the tank size. |
 
 ### What to expect
 
 - For a source moving at speed *v* straight towards a receiver, the receiver
   hears *f* / (1 − *v*/*c*); moving away, *f* / (1 + *v*/*c*), where *c* is
-  300 mm/s. For a receiver moving towards a still source, *f* (1 + *v*/*c*);
+  the wave speed. For a receiver moving towards a still source, *f* (1 + *v*/*c*);
   away, *f* (1 − *v*/*c*). Checked in the simulator to within 1% at Mach 0.2
   and 0.4.
 - The squeezed waves ahead of a fast source have a short wavelength,
@@ -660,8 +717,13 @@ their defaults. The browser remembers your custom colours.
   <kbd>\</kbd>. A collapsed side panel becomes a thin labelled rail; click it
   to open the panel again.
 - Drag the waveform panel's top edge to change its height.
-- The browser remembers which panels are collapsed and the waveform panel's
-  height.
+- Drag the inner edge of the tools panel or the Properties panel (the border
+  next to the tank; it lights up under the pointer) to make the panel wider or
+  narrower. The tools panel goes from 170 to 440 px, the Properties panel from
+  240 to 620 px, and the tank always keeps at least 360 px. Double-click the
+  edge to go back to the default width.
+- The browser remembers which panels are collapsed, the side panels' widths
+  and the waveform panel's height.
 
 ## 17. Presets
 
@@ -692,7 +754,7 @@ when you close or leave the page, it saves:
 
 - both workspaces: every object with all its settings (including tones and
   path shapes), each tank's size, and which workspace was open;
-- Speed, Gain, Edges, the wave colours, the grid and snap settings, the view,
+- Speed, Gain, Edges, the wave speed, the wave colours, the grid and snap settings, the view,
   the waveform panel's range and span, and whether it was paused;
 - separately, the theme, the custom theme colours and the panel layout.
 
@@ -722,6 +784,7 @@ Keys are ignored while you are typing in a box or a menu has focus.
 | <kbd>L</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>C</kbd> <kbd>N</kbd> | Ripple tank tools: line, parabola, box, circle, lens |
 | <kbd>L</kbd> <kbd>C</kbd> <kbd>G</kbd> <kbd>F</kbd> | Doppler Zone tools: line, circle, pen, free draw paths |
 | <kbd>P</kbd> <kbd>R</kbd> | Doppler Zone tools: stationary point source, receiver |
+| <kbd>Shift</kbd>+<kbd>L</kbd> <kbd>B</kbd> <kbd>X</kbd> <kbd>Shift</kbd>+<kbd>C</kbd> <kbd>N</kbd> | Doppler Zone tools: line, parabola, box, circle, lens obstacles |
 | <kbd>Q</kbd> / <kbd>E</kbd> | Rotate the selected objects anticlockwise / clockwise |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Delete the selected objects (while drawing with the pen: remove the last point) |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd> | Duplicate the selected objects |
@@ -746,6 +809,7 @@ Keys are ignored while you are typing in a box or a menu has focus.
 | Drag a white square | Resize |
 | Drag the round dot | Rotate (<kbd>Alt</kbd> ignores snapping) |
 | Drag a tank-edge grip | Resize the tank |
+| Drag a side panel's inner edge | Resize that panel (double-click resets it) |
 | Right-click an object | Delete it (while drawing: cancel the drawing) |
 | Wheel / pinch | Zoom about the pointer |
 | Drag empty water (zoomed in) or middle-drag | Pan |
@@ -765,12 +829,13 @@ Keys are ignored while you are typing in a box or a menu has focus.
 | Quantity | Value |
 |---|---|
 | Cell size | 1 mm |
-| Wave speed in open water | 0.3 m/s (300 mm/s) |
-| Wavelength | 300 / frequency mm: 100 mm at 3 Hz, 20 mm at 15 Hz, 7.5 mm at 40 Hz |
-| Time step | 1/600 s (playback at 1× runs 600 steps per real second) |
+| Wave speed in open water | 50–1000 mm/s, default 300 mm/s (Tank panel) |
+| Wavelength | wave speed / frequency: at 300 mm/s, 100 mm at 3 Hz, 20 mm at 15 Hz, 7.5 mm at 40 Hz, 3 mm at 100 Hz |
+| Time step | 0.5 mm ÷ wave speed: 1/600 s at 300 mm/s (playback at 1× then runs 600 steps per real second) |
 | Tank size | 120 × 80 mm to 1000 × 800 mm |
 | Refractive index | 0.75–3 |
-| Frequencies | 3–40 Hz |
+| Frequencies | 3–100 Hz |
+| Moving paths | up to twice the wave speed (Mach 2) |
 
 What the simulation models:
 
@@ -784,16 +849,21 @@ What the simulation models:
 
 Known limits:
 
-- Short waves travel very slightly slow on the grid, and slightly slower along
-  the axes than diagonally: about 1% at 30 Hz, 0.3% at 15 Hz. Over long
-  distances, high-frequency rings can look faintly square. Below 20 Hz it is
-  not visible. Keep wavelengths above about 8 mm (≤ 40 Hz in open water, less
-  inside high-index material).
+- Short waves travel slightly slow on the grid, and slower along the axes than
+  diagonally. At the default wave speed that is about 0.3% at 15 Hz (20 mm),
+  1% at 30 Hz (10 mm) and 3.5% at 50 Hz (6 mm). Over long distances,
+  high-frequency rings can look faintly square. Keep wavelengths above about
+  6–8 mm, and remember they are shorter inside high-index material. At 3 mm
+  (100 Hz at 300 mm/s) waves barely travel along the grid at all; the
+  inspector warns about this, and raising the wave speed fixes it.
 - Big tanks cost more to compute: about 1 ms per step at 400 × 250 mm and 9 ms
   at 1000 × 800 mm, so large tanks at high speed run slower than real time.
-- Moving sources and receivers travel at up to 600 mm/s (Mach 2). The waves
-  squeezed ahead of a fast source must also stay above about 8 mm in
+- Moving sources and receivers travel at up to twice the wave speed (Mach 2).
+  The waves squeezed ahead of a fast source must also stay above about 8 mm in
   wavelength to travel at the right speed.
+- The wave speed changes only how long one simulation step lasts; the grid
+  calculation is the same. So a scene at 600 mm/s and 30 Hz behaves exactly
+  like one at 300 mm/s and 15 Hz, at half the simulated time scale.
 
 ## 21. Tips and troubleshooting
 
@@ -811,5 +881,10 @@ Known limits:
   check its speed is above 0.
 - **Hearing the Doppler shift**: put a receiver in line with a moving source's
   path, ahead of it or behind it, and compare its waveform with the source's.
+- **A high-frequency source makes almost no waves**: its wavelength is too
+  short for the grid (see the warning under its wavelength). Raise the **Wave
+  speed** in the Tank panel or lower the frequency.
+- **Panels too narrow for long names or settings**: drag the panel's inner
+  edge to widen it.
 - **Custom theme hard to read**: watch the contrast line under the pickers and
   keep it at 4.5:1 or more.

@@ -22,6 +22,20 @@
     return `λ ≈ ${l.join(' / ')} mm in open water`;
   }
 
+  /**
+   * Warning when a tone's wavelength is too short for the 1 mm grid: below
+   * MIN_CELLS_PER_WAVE cells the waves travel measurably slower and unevenly
+   * by direction, and at 3 cells they stop travelling along the grid axes.
+   */
+  function resolutionWarning(o) {
+    const K = RT.const;
+    const lmin = Math.min(...RT.tonesOf(o).filter((t) => t.freq > 0).map((t) => K.C_CELLS / t.freq));
+    if (!(lmin < K.MIN_CELLS_PER_WAVE)) return '';
+    return `The shortest wave here is ${lmin.toFixed(1)} mm, under ${K.MIN_CELLS_PER_WAVE} grid cells: it travels too slowly and unevenly`
+      + (lmin <= 3.2 ? ', and at 3 mm it barely leaves the source' : '')
+      + '. Lower the frequency or raise the wave speed in the Tank panel.';
+  }
+
   class Inspector {
     constructor(propsEl, listEl, app) {
       this.propsEl = propsEl;
@@ -79,6 +93,7 @@
       }
       if (o.kind === 'source') {
         html += `<p class="muted small" data-lambda>${lambdaText(o)}</p>`;
+        html += `<p class="small res-warn" data-reswarn></p>`;
       }
       el.innerHTML = html;
 
@@ -132,7 +147,7 @@
         `<input type="number" data-tone="${i}" data-tk="${k}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="Tone ${i + 2} ${label}">`;
       const rows = tones.map((tn, i) => `<div class="tone-row">
           <span class="tone-n">${i + 2}</span>
-          ${num(i, 'freq', tn.freq, 3, 40, 0.5, 'frequency')}<span class="unit">Hz</span>
+          ${num(i, 'freq', tn.freq, 3, RT.const.FREQ_MAX, 0.5, 'frequency')}<span class="unit">Hz</span>
           ${num(i, 'amp', tn.amp, 0, 3, 0.05, 'amplitude')}
           ${num(i, 'phase', tn.phase, -180, 180, 5, 'phase')}<span class="unit">°</span>
           <button class="x" data-deltone="${i}" title="Remove tone ${i + 2}" aria-label="Remove tone ${i + 2}">×</button>
@@ -156,10 +171,10 @@
       add.addEventListener('click', () => {
         o.tones = o.tones || [];
         if (o.tones.length >= RT.MAX_TONES) return;
-        // Next free frequency above the highest so far, wrapping inside 3..40 Hz.
+        // Next free frequency above the highest so far, wrapping inside 3..FREQ_MAX Hz.
         const used = RT.tonesOf(o).map((t) => t.freq);
         let f = Math.max(...used) + 5;
-        if (f > 40) f = Math.max(3, Math.min(...used) - 3);
+        if (f > RT.const.FREQ_MAX) f = Math.max(3, Math.min(...used) - 3);
         o.tones.push({ freq: f, amp: o.amp || 1, phase: 0 });
         this.app.objectChanged(o);
         this.build();
@@ -208,6 +223,8 @@
       if (pos) pos.textContent = `x ${o.x.toFixed(0)} mm, y ${o.y.toFixed(0)} mm`;
       const lam = el.querySelector('[data-lambda]');
       if (lam) lam.textContent = lambdaText(o);
+      const warn = el.querySelector('[data-reswarn]');
+      if (warn) { const w = resolutionWarning(o); warn.textContent = w; warn.hidden = !w; }
       const info = el.querySelector('[data-info]');
       if (info) info.textContent = RT.paths.info(o);
     }

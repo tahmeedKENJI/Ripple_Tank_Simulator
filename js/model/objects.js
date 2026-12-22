@@ -378,11 +378,14 @@
   const POINT_GAIN = 1.5;
 
   /**
-   * Line-source drive per unit length at 15 Hz. A line forcing's plane-wave
-   * response falls as 1/f, so the drive is scaled by f / 15 to keep the
-   * radiated amplitude roughly independent of frequency (~0.8 per unit amp).
+   * Line-source drive per unit length at 15 Hz with the default wave speed
+   * (1/40 of a cycle per step). A line forcing's plane-wave response falls
+   * as 1/(cycles per step), so lineGain() scales the drive by f·DT relative
+   * to that to keep the radiated amplitude roughly independent of frequency
+   * and wave speed (~0.8 per unit amp).
    */
   const LINE_GAIN = 0.06;
+  const lineGain = (freq) => LINE_GAIN * ((freq * K.DT) / (15 / 600));
 
   /**
    * A continuous strip of driven cells along the local y axis at local
@@ -490,7 +493,7 @@
         const front = strip(sim, o, 0, L);
         tonesOf(o).forEach((tn, i) => {
           if (!tn.amp || !(tn.freq > 0)) return;
-          const g = LINE_GAIN * (tn.freq / 15);
+          const g = lineGain(tn.freq);
           if (o.emit === 'both') {
             els.push({ ...front, src: o, delay: 0, gain: g * 1.7, tone: i });
           } else {
@@ -519,7 +522,7 @@
         const lag = (ly) => (focused ? (far - reach(ly)) / K.C_CELLS : 0);
         tonesOf(o).forEach((tn, i) => {
           if (!tn.amp || !(tn.freq > 0)) return;
-          const g = LINE_GAIN * (tn.freq / 15);
+          const g = lineGain(tn.freq);
           const d = K.C_CELLS / tn.freq / 4;
           const back = beamRows(sim, o, -d);
           if (!focused) {
@@ -660,7 +663,7 @@
       f.push({ key: 'carries', label: 'Carries', options: [['none', 'Nothing (path only)'], ['source', 'Point source (Tx)'], ['receiver', 'Point receiver (Rx)']] });
     }
     if (o.kind === 'source') {
-      f.push({ key: 'freq', label: 'Frequency', unit: 'Hz', min: 3, max: 40, step: 0.5 });
+      f.push({ key: 'freq', label: 'Frequency', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5 });
       f.push({ key: 'amp', label: 'Amplitude', min: 0, max: 3, step: 0.05 });
       f.push({ key: 'phase', label: 'Phase', unit: '°', min: -180, max: 180, step: 5 });
       f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Repeating pulse']] });

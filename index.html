@@ -65,19 +65,6 @@
       <button class="tool" data-tool="receiver" title="Receiver probe (R)"><i class="ic rcv">⊕</i> Receiver</button>
       <button class="tool" data-tool="rxarray" title="Line of receivers; the scope shows every element (Y)"><i class="ic rcv">⋯</i> Receiver array</button>
 
-      <h3>Obstacles</h3>
-      <label class="mat">Material
-        <select id="material">
-          <option value="reflective">Reflective</option>
-          <option value="opaque">Opaque (absorbing)</option>
-          <option value="refractive">Refractive</option>
-        </select>
-      </label>
-      <button class="tool" data-tool="line" title="Line wall (L)"><i class="ic">─</i> Line</button>
-      <button class="tool" data-tool="parabola" title="Parabola (B)"><i class="ic">⊂</i> Parabola</button>
-      <button class="tool" data-tool="box" title="Box (X)"><i class="ic">▭</i> Box</button>
-      <button class="tool" data-tool="circle" title="Circle (C)"><i class="ic">○</i> Circle</button>
-      <button class="tool" data-tool="lens" title="Biconvex lens (N)"><i class="ic">⬮</i> Lens</button>
       </div>
 
       <div class="ws-tools" data-ws="doppler">
@@ -93,6 +80,22 @@
         <button class="tool" data-tool="receiver" title="Receiver that stays put (R)"><i class="ic rcv">⊕</i> Receiver</button>
       </div>
 
+      <div class="ws-tools">
+      <h3>Obstacles</h3>
+      <label class="mat">Material
+        <select id="material">
+          <option value="reflective">Reflective</option>
+          <option value="opaque">Opaque (absorbing)</option>
+          <option value="refractive">Refractive</option>
+        </select>
+      </label>
+      <button class="tool" data-tool="line" data-keys="L|Shift+L" title="Line wall"><i class="ic">─</i> Line</button>
+      <button class="tool" data-tool="parabola" data-keys="B|B" title="Parabola"><i class="ic">⊂</i> Parabola</button>
+      <button class="tool" data-tool="box" data-keys="X|X" title="Box"><i class="ic">▭</i> Box</button>
+      <button class="tool" data-tool="circle" data-keys="C|Shift+C" title="Circle"><i class="ic">○</i> Circle</button>
+      <button class="tool" data-tool="lens" data-keys="N|N" title="Biconvex lens"><i class="ic">⬮</i> Lens</button>
+      </div>
+
       <h3>Tank</h3>
       <div class="tank-size">
         <input type="number" id="tankW" step="10" aria-label="Tank width in mm">
@@ -102,6 +105,14 @@
       </div>
       <button id="tankFit" title="Reshape the tank to fill the 2D view (keeps its area)">Fit to view</button>
       <p class="muted small tip">Or drag the tank's right / bottom edge in the 2D view.</p>
+      <div class="grid-ctl wave-ctl" title="Open-water wave speed, shared by both workspaces. Changing it restarts the waves.">
+        <span class="wave-label">Wave speed</span>
+        <div class="grid-row">
+          <input type="range" id="waveSpeed" min="50" max="1000" step="10" aria-label="Wave speed">
+          <input type="number" id="waveSpeedNum" min="50" max="1000" step="10" aria-label="Wave speed in mm per second"><span class="unit">mm/s</span>
+        </div>
+        <p class="muted small tip" id="waveInfo"></p>
+      </div>
 
       <h3>Grid</h3>
       <div class="grid-ctl">
@@ -146,6 +157,7 @@
         <p><kbd>Del</kbd> or right-click deletes · <kbd>Q</kbd>/<kbd>E</kbd> rotate · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates · <kbd>Space</kbd> pauses · <kbd>[</kbd> <kbd>]</kbd> <kbd>\</kbd> hide panels.</p>
       </div>
     </aside>
+    <div class="side-grip" data-panel="tools" title="Drag to resize the tools panel · double-click to reset" aria-hidden="true"></div>
 
     <section id="stage">
       <div id="views">
@@ -193,6 +205,7 @@
         <div id="scopeWrap"><canvas id="scope"></canvas></div>
       </div>
     </section>
+    <div class="side-grip" data-panel="inspector" title="Drag to resize the properties panel · double-click to reset" aria-hidden="true"></div>
 
     <aside id="inspector" class="side">
       <button class="collapse-btn" data-label="properties panel ( ] )" aria-controls="inspector" aria-expanded="true">

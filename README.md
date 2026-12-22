@@ -9,13 +9,15 @@ view or in 3D.
 - Sources: point, line (plane wave), linear array, parabolic reflector, laser
 - Receivers and receiver arrays, with live waveform display
 - Obstacles (reflective, absorbing or refractive) in several shapes
-- Multiple frequencies per source (FDM)
+- Frequencies from 3 to 100 Hz, with multiple frequencies per source (FDM)
+- Adjustable wave speed (50–1000 mm/s)
 - Absorbing (PML) or reflective tank edges
 - 2D and 3D views, gridlines and snapping
 - Box select, lasso select and a delete tool
 - The **Doppler Zone**: draw paths (line, circle, pen, freehand) and send
   point sources and receivers along them at constant speed or with
-  acceleration
+  acceleration, among obstacles
+- Resizable, collapsible panels
 - Five themes: Midnight, White & Red, Black & White, High contrast, and a
   Custom theme with your own colours
 

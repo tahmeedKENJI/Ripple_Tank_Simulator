@@ -20,7 +20,7 @@ exposed as `RT.app` (handy in the browser console and in test scripts).
 | Name | Meaning |
 |---|---|
 | `WORKSPACES` | `tank` and `doppler`: label, default tank size (400 × 250, 600 × 320) and default preset. |
-| `TOOL_KEYS` | Key → tool, per workspace. V, M, O, D (select, box select, lasso, delete) are in both. |
+| `TOOL_KEYS` | Key → tool, per workspace. V, M, O, D (select, box select, lasso, delete) are in both. The obstacle tools are in both too, but in the Doppler Zone Line and Circle are on the upper-case keys `L` and `C` (Shift+L, Shift+C), since plain `l` and `c` draw paths there. Keys are looked up exactly first, then lower-cased. |
 | `DRAW_TOOLS` | Doppler Zone draw tools → path shape: `dline` → line, `dcircle` → circle, `pen`, `free`. |
 | `TOOL_HINTS` | Text shown in `#drawHint` while a selection or drawing tool is active. |
 | `insidePolygon(x, y, pts)` | Even-odd point-in-polygon test for the lasso. |
@@ -75,6 +75,8 @@ exposed as `RT.app` (handy in the browser console and in test scripts).
 | `objectChanged(o)` | Obstacles and headlights → `mediumDirty`; sources → `elementsDirty`; receiver arrays → recorder sync. Paths → `syncPathKind` (what they carry sets their kind), `paths.invalidate`, `elementsDirty`, recorder sync. Call after any edit to a record. |
 | `clearAll()` | Empties the active workspace, resets name counters and waves. |
 | `resetWaves()` | Clears the field, sets every source's `start` to 0, puts path carriers back at their start, clears the recorder. |
+| `setWaveSpeed(c)` | Calls `RT.setWaveSpeed` (clamps to 50–1000 mm/s). If the speed changed: drops and re-creates the recorder's buffers (the history length changed), flags `elementsDirty` (quarter-wave spacings, delays and line gains depend on the speed), resets the waves and rebuilds the panel (wavelengths, warning, path speed limit). Always refreshes the controls. Shared by both workspaces; the other workspace picks it up when entered (its waves reset then anyway). |
+| `showWaveSpeed()` | Sets the slider and number box and writes `#waveInfo`: the highest frequency with at least `MIN_CELLS_PER_WAVE` cells per wavelength (or "every frequency up to 100 Hz") and the path speed limit. |
 | `loadPreset(name)` | Clear, resize to the preset's tank, add its objects, deselect, reset waves. |
 
 ## Selection
@@ -93,7 +95,7 @@ exposed as `RT.app` (handy in the browser console and in test scripts).
 
 | Method | What it does |
 |---|---|
-| `enterWorkspace(ws)` | Make `ws` active without storing the current one: cancel any drawing, point `objects` at its list, clear the selection, set `body[data-ws]` and the switch buttons, resize the tank to its size, invalidate paths, flag rebuilds, reset waves, sync the recorder, refill the preset menu, select the Select tool, rebuild the panel. |
+| `enterWorkspace(ws)` | Make `ws` active without storing the current one: cancel any drawing, point `objects` at its list, clear the selection, set `body[data-ws]` and the switch buttons, retitle shared tool buttons whose key differs per workspace (`data-keys="tank key|doppler key"`, original title kept in `data-base`), resize the tank to its size, invalidate paths, flag rebuilds, reset waves, sync the recorder, refill the preset menu, select the Select tool, rebuild the panel. |
 | `setWorkspace(ws)` | Store the current workspace's objects and size in `spaces`, then `enterWorkspace(ws)`. On the first visit to an empty workspace, load its default preset. |
 | `fillPresets()` | Fill `#preset` with the presets whose `ws` (default `'tank'`) matches. |
 
@@ -133,10 +135,10 @@ drags, Q/E and the inspector's rotation slider (`snapAngle`).
 
 | Method | What it does |
 |---|---|
-| `snapshot()` | JSON `{ v: 2, ws, spaces: { tank, doppler: { tank, objects, visited } }, names, speed, gain, edges, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid }`. Objects are saved without `color` and `start`; path polylines and movers are not part of records. |
+| `snapshot()` | JSON `{ v: 2, ws, spaces: { tank, doppler: { tank, objects, visited } }, names, speed, gain, edges, waveSpeed, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid }`. Objects are saved without `color` and `start`; path polylines and movers are not part of records. |
 | `save()` | Writes the snapshot to `localStorage['rt.scene']` if it differs from `lastSaved`. Storage errors are ignored. |
 | `readSaved()` | Parses `rt.scene`; accepts `v: 1` or `v: 2`. |
-| `applySavedSettings(s)` | Validates and applies speed, gain, span, range, fixed value, edges and grid. |
+| `applySavedSettings(s)` | Validates and applies speed, gain, span, range, fixed value, edges, wave speed (through `RT.setWaveSpeed`, before the recorder and scope are created, so they get the right history length) and grid. |
 | `restoreScene(s)` | Builds both workspaces (a `v: 1` save becomes the Ripple tank, with the Doppler Zone unvisited), rebuilding every record with `objects.restore` (skipping invalid ones), restores counters, enters the saved workspace, restores the edges menu and colours. Returns false if anything throws, so the caller loads the default. |
 
 Other keys: `rt.theme` (theme id), `rt.custom` (custom colours) and
@@ -158,8 +160,8 @@ Other keys: `rt.theme` (theme id), `rt.custom` (custom colours) and
 | `setTool(t)` | Cancels a draft if the tool changes, highlights the tool's buttons, sets the cursor, shows the tool's hint; the lens tool sets the material menu to Refractive. |
 | `setRunning(r)` | Updates state and the Play button. |
 | `resize()` | Resizes the 2D view, 3D view and scope. |
-| `bindToolbar()` | Workspace switch, playback, views, speed (log mapping `0.01 × 100^(v/100)`), gain, edges, span, range, tools, tank size and Fit, grid and snapping, zoom, wave colours, theme menu and custom pickers, presets. Blurs buttons after clicks so Space never presses them. |
-| `bindPanels()` | Collapse buttons and the scope grip; remembers state in `rt.panels`; defines `togglePanel(name)`. |
+| `bindToolbar()` | Workspace switch, playback, views, speed (log mapping `0.01 × 100^(v/100)`), gain, edges, span, range, tools, wave speed (slider applies on `input`, number box on `change`), tank size and Fit, grid and snapping, zoom, wave colours, theme menu and custom pickers, presets. Blurs buttons after clicks so Space never presses them. |
+| `bindPanels()` | Collapse buttons, the scope grip and the side panel grips; remembers state in `rt.panels` (`tools`, `inspector`, `scope` collapsed flags; `scopeH`; `toolsW`, `inspectorW`); defines `togglePanel(name)`. A side grip (`.side-grip[data-panel]`, a sibling between the panel and the stage) drags the panel's width, written as the CSS variable `--w` on the panel so the collapsed rule (30 px) still wins. Widths clamp to 170–440 px (tools) and 240–620 px (inspector), and to leave 360 px for the stage. Double-click removes `--w` (default width). Collapsing a panel hides its grip. |
 
 ## Pointer input (2D canvas): `bindCanvas()`
 
@@ -202,4 +204,6 @@ Ignored while an input, select or textarea has focus.
   `applySavedSettings()` (validated), and the control's initial value in
   `bindToolbar()`.
 - New tool keys go into the right workspace's `TOOL_KEYS`; the same letter can
-  mean different tools in the two workspaces.
+  mean different tools in the two workspaces. For a shared button whose key
+  differs, give it `data-keys="tank|doppler"` instead of a key in its title.
+- Never cache `K.DT` or `K.C_CELLS` across frames: `setWaveSpeed` changes them.

@@ -20,7 +20,8 @@ here.
 | `esc(s)` | HTML-escapes text (names are user-editable). |
 | `getVal(o, key)` | A field's value; `angleDeg` is derived from `o.angle`, rounded to 0.1°. |
 | `fmt(v, step)` | Formats a number to the field's step precision (0, 1 or 2 decimals). |
-| `lambdaText(o)` | "λ ≈ 20.0 / 15.0 mm in open water" for every tone. |
+| `lambdaText(o)` | "λ ≈ 20.0 / 15.0 mm in open water" for every tone (`C_CELLS / f`, so it follows the wave speed). |
+| `resolutionWarning(o)` | Empty, or a warning when the shortest tone's wavelength is under `MIN_CELLS_PER_WAVE` (6) cells: it travels too slowly and unevenly, and (at 3.2 mm or less) barely leaves the source. Suggests a lower frequency or a higher wave speed. |
 | `KIND_ICON` | Icons for the object list. |
 
 ## Methods
@@ -39,7 +40,9 @@ and **Delete all**); with none, a hint. For one object:
    Rows with a `showIf` that is false get the `hidden` class.
 3. For sources, the tones editor (`tonesHtml`).
 4. Position line; for paths, an info line (`data-info`) with the length and
-   live speed; Duplicate and Delete buttons; for sources the wavelength line.
+   live speed; Duplicate and Delete buttons; for sources the wavelength line
+   and a resolution warning paragraph (`data-reswarn`, class `res-warn`,
+   hidden when there is nothing to warn about).
 5. Binds the inputs:
    - **Sliders and selects** apply on `input` / `change`. `angleDeg` sets
      `o.angle`, passed through `app.snapAngle` (so the slider follows
@@ -53,10 +56,10 @@ and **Delete all**); with none, a hint. For one object:
 ### `tonesHtml(o)` / `bindTones(o)`
 
 The FDM editor: a header with **Add tone** (disabled at `RT.MAX_TONES`), column
-headings, one row per extra tone (number boxes for frequency 3–40 Hz,
-amplitude 0–3, phase ±180°, and a × button), and a note. Adding a tone picks
-5 Hz above the highest tone so far (or 3 Hz below the lowest if that passes
-40 Hz) with the main amplitude. Boxes apply valid values as you type and clamp
+headings, one row per extra tone (number boxes for frequency 3–`FREQ_MAX`
+(100) Hz, amplitude 0–3, phase ±180°, and a × button), and a note. Adding a
+tone picks 5 Hz above the highest tone so far (or 3 Hz below the lowest if
+that passes `FREQ_MAX`) with the main amplitude. Boxes apply valid values as you type and clamp
 on change.
 
 ### `refresh()`
@@ -64,7 +67,7 @@ on change.
 Pushes the current object's values into the existing form without rebuilding
 it, skipping whichever input has focus (so typing is never overwritten).
 Updates `showIf` visibility, the position line, the path info line
-(`RT.paths.info`) and the wavelength line. The app calls it during drags, key
+(`RT.paths.info`), the wavelength line and the resolution warning. The app calls it during drags, key
 rotations, and every frame while a path is selected.
 
 ### `buildList()`

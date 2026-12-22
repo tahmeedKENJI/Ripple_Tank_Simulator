@@ -20,7 +20,7 @@ objects.js stays general. It is loaded right after objects.js and uses
 
 | Name | Meaning |
 |---|---|
-| `VMAX` | 600 mm/s: the speed limit (Mach 2, and one cell per step at 600 steps/s). |
+| `VMAX` | Getter: the speed limit, `2 × C_CELLS` mm/s (600 at the default wave speed). That is Mach 2, and exactly one cell per step at any wave speed, since `DT = 0.5 / C_CELLS`. |
 | `poly(o)` | The cached world polyline `{ xy, cum, n, length, closed }`. |
 | `invalidate(o)` | Drop the cache after an edit; keep the mover within the new length. |
 | `pointAt(o, s)` | World point at arc length `s`. |
@@ -92,7 +92,7 @@ created on first use at `s = 0`, `v` = the set speed.
 
 ### `advance(o, dt)`
 
-Per solver step (`dt` = 1/600 s):
+Per solver step (`dt` = `DT`, 1/600 s at the default wave speed):
 
 1. `v0` = the set speed (clamped to 0–`VMAX`); `accel` = `o.accel` with
    *Acceleration*, else 0.
@@ -150,5 +150,6 @@ dispersion slows it.
   drawing will use the old shape.
 - The mover state and the polyline cache are not part of the record: they are
   rebuilt on load and reset by Reset waves.
-- Keep `VMAX` at or below 600 mm/s: above one cell per step the blob would
-  skip cells.
+- Keep `VMAX` at or below one cell per step (`1 / DT = 2 × C_CELLS`): above
+  that the blob would skip cells. Internally the module calls `vmax()` so the
+  limit follows the wave speed at once.

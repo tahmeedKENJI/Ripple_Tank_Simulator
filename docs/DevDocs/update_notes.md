@@ -9,10 +9,39 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-22: Wave speed, 100 Hz, Doppler obstacles, resizable panels (`development_claude`)
+
+Commit "Wave speed setting, 100 Hz sources, obstacles in the Doppler Zone and
+resizable side panels".
+
+- **Wave speed**: a global setting in the Tank panel, 50–1000 mm/s (default
+  300). The time step follows it, so the grid behaves the same at every speed;
+  wavelengths, the path speed limit (2 × wave speed), Mach readouts and the
+  waveform history follow. Saved with the page; changing it restarts the waves.
+- **Frequencies up to 100 Hz** for sources and FDM tones. The wavelength line
+  warns when a tone is under 6 mm per wavelength and suggests raising the wave
+  speed; the Tank panel shows the highest sharp frequency.
+- **Obstacles in the Doppler Zone**: the material menu and all five obstacle
+  shapes (Shift+L and Shift+C for Line and Circle there). New preset: *Moving
+  source behind a slit*. Doppler presets now set speeds as Mach numbers.
+- **Resizable side panels**: drag the inner edge of the tools or Properties
+  panel; double-click resets; remembered.
+- Docs updated: user manual, code explanations (constants, objects, paths,
+  scope, presets, inspector, app, index.html, style.css, overview), design
+  process.
+- Verified: wave-speed scaling in Node (f·λ within 0.35% of the set speed at
+  150, 300, 600 and 1000 mm/s; identical line-source amplitude; Doppler at
+  600 mm/s within 0.2% of theory; 100 Hz propagation measured at three
+  speeds); browser tests of the Doppler obstacle tools and keys, tooltips per
+  workspace, the slit preset, the 100 Hz warning, wave speed controls and
+  clamping, path speed limit, Mach-scaled presets, panel dragging, clamping,
+  collapse, double-click reset and reload; contrast audit; all earlier browser
+  tests re-run with no page errors.
+
 ### 2026-12-22: Themes, selection tools and the Doppler Zone (`development_claude`)
 
 Commits `25c1c90` "Themes, selection tools and the Doppler Zone workspace" and
-"Docs: themes, selection tools and the Doppler Zone".
+`91b205d` "Docs: themes, selection tools and the Doppler Zone".
 
 - **Themes**: one shared design for all themes; Midnight restyled to match
   White & Red. New: Black & White, High contrast, and Custom (four colour

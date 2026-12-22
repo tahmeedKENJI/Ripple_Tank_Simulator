@@ -17,7 +17,8 @@
 (function () {
   const K = RT.const;
   const clamp = RT.clamp;
-  const VMAX = 600; // mm/s: Mach 2 in open water, and at most one cell per step
+  // Top speed, mm/s: Mach 2 in open water, which is one cell per step at any wave speed.
+  const vmax = () => 2 * RT.const.C_CELLS;
 
   const polyCache = new WeakMap(); // record -> { xy, cum, length, closed }
   const movers = new WeakMap();    // record -> { s, v, dir }
@@ -176,19 +177,19 @@
 
   function mover(o) {
     let m = movers.get(o);
-    if (!m) { m = { s: 0, v: clamp(o.speed, 0, VMAX), dir: 1 }; movers.set(o, m); }
+    if (!m) { m = { s: 0, v: clamp(o.speed, 0, vmax()), dir: 1 }; movers.set(o, m); }
     return m;
   }
 
   /** Back to the start of the path at the start speed. */
   function reset(o) {
-    movers.set(o, { s: 0, v: clamp(o.speed, 0, VMAX), dir: 1 });
+    movers.set(o, { s: 0, v: clamp(o.speed, 0, vmax()), dir: 1 });
   }
 
   /**
    * Advance a carrier by dt seconds. Every pass along the path starts at the
    * set speed; with acceleration the speed changes by accel per second during
-   * the pass (capped at VMAX). Sweep restarts at the start (a closed path
+   * the pass (capped at VMAX, twice the wave speed). Sweep restarts at the start (a closed path
    * simply loops); oscillate turns round at each end. A decelerating mover
    * that comes to rest ends its pass where it stopped.
    */
@@ -196,11 +197,11 @@
     const L = poly(o).length;
     const m = mover(o);
     if (!(L > 0)) return;
-    const v0 = clamp(o.speed, 0, VMAX);
+    const v0 = clamp(o.speed, 0, vmax());
     const accel = o.motion === 'accel' ? o.accel : 0;
     const oscillate = o.replay === 'oscillate';
     if (accel === 0) m.v = v0;
-    else m.v = clamp(m.v + accel * dt, 0, VMAX);
+    else m.v = clamp(m.v + accel * dt, 0, vmax());
     if (m.v <= 0) {
       if (accel < 0 && v0 > 0) { // came to rest: end of this pass
         if (oscillate) m.dir = -m.dir;
@@ -303,7 +304,8 @@
   }
 
   RT.paths = {
-    VMAX, poly, invalidate, pointAt, distanceTo, boundRadius, simplify, fromDrawing,
+    get VMAX() { return vmax(); },
+    poly, invalidate, pointAt, distanceTo, boundRadius, simplify, fromDrawing,
     reset, resetAll, advance, advanceAll, pos, tangentAt, speedNow, info, handles, isClosed,
   };
 })();

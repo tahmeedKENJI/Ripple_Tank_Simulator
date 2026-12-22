@@ -167,7 +167,7 @@ gain, and optionally the single tone it carries.
 |---|---|
 | `point`, `headlight` | One blob at the pivot, `gain = POINT_GAIN` (1.5). |
 | `array` | One blob per element along local y. `gain = 1.5 × min(1, spacing/12)` so dense arrays behave as a continuous line. Steering: `delay = y·sin(steer)/c`, shifted so the smallest is 0. |
-| `linesrc` | Per tone i (skipping silent tones): `g = LINE_GAIN × f/15` (`LINE_GAIN` = 0.06). *Both*: one strip, gain 1.7g. *Forward*: a front strip (gain g) and a rear strip λ/4 behind (gain −g, delay λ/(4c)), each tagged `tone: i`. |
+| `linesrc` | Per tone i (skipping silent tones): `g = lineGain(f) = LINE_GAIN × (f·DT)/(15/600)` (`LINE_GAIN` = 0.06; the drive is referenced to cycles per step, so it equals `0.06 × f/15` at the default wave speed and gives the same amplitude at any speed). *Both*: one strip, gain 1.7g. *Forward*: a front strip (gain g) and a rear strip λ/4 behind (gain −g, delay λ/(4c)), each tagged `tone: i`. |
 | `path` (carrying a source) | One blob at the carrier's current position, gain 1.5, tagged `mover: o`. `RT.paths.advanceAll()` replaces its cells before every step as the carrier moves. |
 | `laser` | Per tone: front rows at x = 0 and rear rows at x = −λ/4, same gains and rear delay as the line source. Collimated: rows merged into one element per strip. Focused: one element per row, delayed by `(R_max − √(F² + y²))/c` so all rows arrive at the focus together (`R_max` = the largest distance). |
 
@@ -230,11 +230,11 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 ```
 
 For paths, **Carries** comes first; with a source the source fields follow;
-then, while it carries something, **Velocity**, **Speed** (0–600 mm/s),
+then, while it carries something, **Velocity**, **Speed** (0 to `RT.paths.VMAX`, twice the wave speed),
 **Acceleration** (−1000 to 1000 mm/s², acceleration only), **Replay**,
 **Direction**, and **Radius** for circles.
 
-Order for other objects: source fields (frequency 3–40 Hz, amplitude 0–3, phase ±180°, waveform,
+Order for other objects: source fields (frequency 3–`FREQ_MAX` (100) Hz, amplitude 0–3, phase ±180°, waveform,
 pulse interval 0.1–3 s), then type fields, then material and index for
 obstacles, then shape sizes, then `angleDeg` (rotation, ±180°) for every type
 except point, receiver and circle. Size maxima scale with the tank: `big` =

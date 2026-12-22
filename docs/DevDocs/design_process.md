@@ -268,3 +268,88 @@ evidence.
   limit. A 20-second oscillating source stayed bounded with no drift. Motion
   checks: sweep, oscillate, reverse, s = ½at² under acceleration, stopping
   under deceleration, circle loops (length within 0.03% of 2πr), speed cap.
+
+### Wave speed setting
+
+- **Request**: a global setting for the wave speed.
+- **Decision**: keep the Courant number at 0.5 and change the length of a
+  step, `DT = 0.5 / c`, rather than change `C2`. The solver works in cells and
+  steps, so it is untouched; only the conversions between steps and seconds
+  change (source signals, path motion, delays, the clock, the scope). The
+  alternative, a variable `C2` at a fixed `DT`, would cap the speed at
+  Courant 1/√2 (about 420 mm/s at 1/600 s, less inside slow materials) and
+  make dispersion differ from one speed to the next.
+- **Consequences**:
+  - a scene at speed *c* and frequency *f* is step-for-step the same as one at
+    300 mm/s and 300·*f*/*c*;
+  - per simulated second, cost grows with the speed (2*c* steps); playback at
+    1× may fall behind real time, which the clock makes visible;
+  - everything time-based must read `RT.const.DT` and `C_CELLS` live. The
+    line-source drive, which scaled with *f*, now scales with cycles per step
+    (*f*·DT), so its amplitude does not depend on the speed;
+  - the waveform history (`HISTORY`) scales with the speed so it still covers
+    6.8 s, and the recorder is rebuilt when the speed changes;
+  - the path speed limit becomes `2c` (Mach 2, still one cell per step).
+    Doppler presets give speeds as Mach numbers so they stay meaningful.
+- **Range**: 50–1000 mm/s. Below 50, the useful frequencies (3 Hz and up) are
+  too short for the grid; above 1000, a big tank cannot keep up even at slow
+  playback speeds.
+- **Evidence** (Node harness, wavelength chosen as 20 mm at each speed):
+
+  | Speed | f | λ measured | f·λ | Line-source amplitude |
+  |---|---|---|---|---|
+  | 150 mm/s | 7.5 Hz | 19.93 mm | 149.5 mm/s | 0.738 |
+  | 300 mm/s | 15 Hz | 19.93 mm | 299.0 mm/s | 0.738 |
+  | 600 mm/s | 30 Hz | 19.93 mm | 598.0 mm/s | 0.738 |
+  | 1000 mm/s | 50 Hz | 19.93 mm | 996.7 mm/s | 0.738 |
+
+  The 0.35% shortfall is the grid's dispersion at 20 cells per wavelength, the
+  same at every speed. Doppler at 600 mm/s, Mach 0.4, 40 Hz: 66.55 / 28.55 Hz
+  ahead and behind, against 66.67 / 28.57 Hz in theory.
+
+### Frequencies up to 100 Hz
+
+- **Request**: source frequencies up to 100 Hz (was 40).
+- **The limit is the grid, not the time step.** With 1 mm cells and Courant
+  0.5, a wave along an axis is about 1% slow at 10 cells per wavelength, 3.5%
+  at 6, 14% at 4. At 3 cells (*f*·DT = 1/6) it reaches the scheme's cut-off
+  and stops propagating along the axes. At the default 300 mm/s, 100 Hz is
+  exactly that 3 mm cut-off. Measured at 100 mm from a 100 Hz point source:
+  RMS 1.2e-3 at 300 mm/s, 5.2e-2 at 600 mm/s, 9.2e-2 at 1000 mm/s, where the
+  measured wavelength is 9.88 mm against 10 nominal.
+- **Decision**: allow 100 Hz everywhere (main frequency and FDM tones), and
+  rather than hide the problem, warn under the wavelength line whenever a tone
+  is under 6 cells per wavelength, saying to raise the wave speed. The Tank
+  panel shows the highest sharp frequency for the current speed. A finer grid
+  was the alternative: halving the cell size costs 8× (4× cells, 2× steps),
+  too much for the default.
+
+### Obstacles in the Doppler Zone
+
+- **Request**: the obstacles in the Doppler Zone.
+- **Decision**: one shared Obstacles group (material menu plus the five
+  shapes) outside both workspace groups, not a second copy. A copy would
+  duplicate the `#material` id and repeat the earlier problem of a hidden
+  duplicate button catching clicks. Obstacles stay still; only path carriers
+  move.
+- **Keys**: `L` and `C` already draw paths in the Doppler Zone, so the obstacle
+  Line and Circle use Shift+L and Shift+C there. Key lookup tries the exact
+  key first, then lower case, so Shift+L in the Ripple tank still means Line.
+  Tooltips show each workspace's key (`data-keys`).
+- **New preset**, *Moving source behind a slit*: the slit re-radiates what
+  reaches it, so the receiver beyond hears the Doppler shift of the source's
+  motion relative to the slit, not to itself. Measured 12.2–18.8 Hz, against
+  about 12.1–19.7 Hz for the largest line-of-sight speed (Mach 0.24) at the
+  ends of the path, where zero-crossing periods average over the turn.
+
+### Resizable side panels
+
+- **Request**: make the side panels resizable.
+- **Decision**: a grip between each side panel and the stage, as a flex
+  sibling with negative margins, so it does not scroll with the panel's
+  content or take layout space. The width goes into a CSS variable (`--w`), so
+  the collapsed rule (30 px) still wins without `!important`. Limits (170–440
+  and 240–620 px, and at least 360 px left for the stage) stop a panel from
+  squeezing the tank away; double-click restores the default; widths are saved
+  with the other panel settings.
+

@@ -38,7 +38,12 @@ counters), resizes, adds the records, deselects and resets the waves.
 | `fdm` | Multi-tone (FDM) | 400 × 250 | Full-span line source with tones 12, 20 and 30 Hz; a double slit; R1; a 24-element image-mode receiver array. |
 | `empty` | Empty tank (keep size) | kept | Nothing. |
 
-Doppler Zone presets (`ws: 'doppler'`):
+Doppler Zone presets (`ws: 'doppler'`). Their speeds are written as Mach
+numbers through the helper `M(mach)` = `round(mach × C_CELLS)`, so they keep
+their meaning at any wave speed; the table gives the values at the default
+300 mm/s. The accelerating preset scales its acceleration with the wave speed
+squared (capped at 1000 mm/s²), so it reaches the same Mach number at the same
+point on its path.
 
 | Key | Label | Tank | Contents |
 |---|---|---|---|
@@ -47,6 +52,7 @@ Doppler Zone presets (`ws: 'doppler'`):
 | `doppler-circle` | Circling source | 600 × 360 | Circle path (r = 80) carrying a 15 Hz source at 150 mm/s; a receiver outside. |
 | `doppler-observer` | Moving receiver | 600 × 320 | Stationary 20 Hz point source; a receiver oscillating along a 300 mm line at 150 mm/s. |
 | `doppler-accel` | Accelerating source | 600 × 320 | 440 mm line path; 18 Hz source starting at 20 mm/s, accelerating at 150 mm/s². |
+| `doppler-slit` | Moving source behind a slit | 600 × 320 | A reflective wall at x = 300 (two line segments) with a 16 mm slit at mid-height; a 220 mm vertical path at x = 150 carrying a 15 Hz source at Mach 0.4, oscillating; R1 at x = 530 beyond the wall. |
 | `doppler-empty` | Empty tank (keep size) | kept | Nothing. |
 
 The helper `C(...)` is shorthand for `RT.objects.create`. Options such as

@@ -15,12 +15,15 @@ It contains no inline script: behaviour is attached by `js/ui/app.js` and
 <header id="topbar">     brand · workspace switch · playback group · view switch · speed/gain/edges/preset
 <main>
   <aside id="tools">     tools panel (left): Edit tools, then .ws-tools[data-ws=tank]
-                         and .ws-tools[data-ws=doppler] groups, Tank, Grid, Appearance
+                         and .ws-tools[data-ws=doppler] groups, the shared Obstacles
+                         group, Tank (size, wave speed), Grid, Appearance
+  <div class="side-grip" data-panel="tools">       drag to resize the tools panel
   <section id="stage">
     <div id="views">
       #view2d            canvas #c2d + zoom control + tool hint #drawHint
       #view3d            canvas #c3d + hint + no-WebGL message
     <div id="scopePanel">  grip · header (range, span) · canvas #scope
+  <div class="side-grip" data-panel="inspector">   drag to resize the properties panel
   <aside id="inspector">  #props and #objlist (right)
 <script> × 12            in dependency order
 ```
@@ -51,9 +54,11 @@ Ids used by the scripts. "Bound in" names the method that attaches behaviour.
 |---|---|---|
 | `.collapse-btn` | `app.bindPanels` | Collapses the panel; `data-label` is used in its tooltip. |
 | `.tool[data-tool]` | `app.bindToolbar` | One button per tool; `data-tool` is `select`, `boxsel`, `lasso`, `delete`, a Doppler draw tool (`dline`, `dcircle`, `pen`, `free`) or an object type. Point source and Receiver have a button in each workspace's group; `setTool` highlights both. |
-| `.ws-tools[data-ws]` | CSS | Tool groups shown only in their workspace (`tank`: sources, receivers, material, obstacles; `doppler`: path drawing, stationary source and receiver). The Ripple tank group comes first in the page. |
+| `.ws-tools[data-ws]` | CSS | Tool groups shown only in their workspace (`tank`: sources, receivers; `doppler`: path drawing, stationary source and receiver). The Ripple tank group comes first in the page. A third `.ws-tools` without `data-ws` holds the material menu and obstacle tools for both workspaces. |
+| `.tool[data-keys]` | `app.enterWorkspace` | Shared buttons whose shortcut differs per workspace: `data-keys="L|Shift+L"` (Ripple tank key, Doppler Zone key). The title gets the right key appended on every workspace switch. |
 | `#material` | read in `app.bindCanvas` | Material of new obstacles. |
 | `#tankW`, `#tankH`, `#tankFit` | `app.bindToolbar` | Tank size and Fit to view. |
+| `#waveSpeed`, `#waveSpeedNum`, `#waveInfo` | `app.bindToolbar`, `app.showWaveSpeed` | Wave speed slider and number box (50–1000 mm/s), and the line under them. |
 | `#gridStep`, `#gridOpacity`, `#gridOpacityNum`, `#snapMove`, `#snapRot`, `#rotStep` | `app.bindToolbar` | Grid and snapping. |
 | `#theme` | `app.bindToolbar` | Filled from `RT.themes`. |
 | `#peakColor`, `#flatColor`, `#troughColor`, `#colorReset` | `app.bindToolbar` | Wave colours. |
@@ -70,6 +75,7 @@ Ids used by the scripts. "Bound in" names the method that attaches behaviour.
 | `#c3d` | `RT.Render3D` | 3D canvas (camera controls bound by the renderer itself). |
 | `.no-gl-msg` | CSS | Shown when `#view3d` has class `no-gl`. |
 | `#scopePanel .scope-grip` | `app.bindPanels` | Drag to resize the waveform panel. |
+| `.side-grip[data-panel]` | `app.bindPanels` | Between `main`'s children: drag to resize the tools or properties panel; double-click resets. |
 | `#vrange`, `#vfixed`, `#span` | `app.bindToolbar` | Waveform range mode, fixed value and time span. |
 | `#scope` | `RT.Scope` | Waveform canvas. |
 

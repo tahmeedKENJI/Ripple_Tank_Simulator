@@ -18,6 +18,13 @@
       this.count = 0;           // valid samples (<= HISTORY)
     }
 
+    /** Drop every buffer (the history length changed with the wave speed); sync() refills. */
+    reset() {
+      this.buffers.clear();
+      this.head = 0;
+      this.count = 0;
+    }
+
     clear() {
       for (const list of this.buffers.values()) for (const b of list) b.fill(0);
       this.head = 0;
@@ -207,6 +214,7 @@
       }
       const heights = this.layout(traces);
       const totalH = heights.reduce((a, b) => a + b, 0);
+      if (this.tmp.length !== K.HISTORY) this.tmp = new Float32Array(K.HISTORY); // wave speed changed
       const n = Math.max(16, Math.min(K.HISTORY, Math.round(app.scopeSpan / K.DT)));
       const span = n * K.DT;
 

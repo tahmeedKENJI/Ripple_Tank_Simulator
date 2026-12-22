@@ -105,9 +105,13 @@ refer to later definitions, because they run after everything has loaded.
 - Each object has a local frame: origin at its pivot (`o.x`, `o.y`), rotated by
   `o.angle`. Shapes and handles are defined in local coordinates; sources emit
   towards local +x.
-- Time: one solver step is `DT = 1/600 s`; simulated time is `steps × DT`.
-- Wave speed: `C_CELLS = 300` cells per second (0.3 m/s); wavelength in mm is
-  `300 / f`.
+- Time: one solver step is `DT = 0.5 / C_CELLS` seconds (1/600 s at the
+  default speed); simulated time is `steps × DT`.
+- Wave speed: `C_CELLS` cells per second, 300 (0.3 m/s) by default and set by
+  the user through `RT.setWaveSpeed` (50–1000). Wavelength in mm is
+  `C_CELLS / f`. Read `RT.const.C_CELLS` and `RT.const.DT` at the moment you
+  need them; never copy them into a module-level variable, because they change
+  at run time.
 
 ## Workspaces
 
