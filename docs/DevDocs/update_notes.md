@@ -1,0 +1,125 @@
+# Update notes
+
+One entry per stable pushed commit, newest first. Each entry gives the date,
+branch, commit (title, plus hash where known), what changed for users, and how
+it was verified. See [../dev_docs.md](../dev_docs.md) for what counts as stable.
+
+An entry is written in the same commit it describes, so its hash is filled in
+by a later update.
+
+## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
+
+### 2026-12-22: Documentation (`development_claude`)
+
+Commit: "Add documentation: user manual, contributor rules, developer docs".
+
+- Added `docs/`: the [user manual](../USER_MANUAL.md),
+  [contributor instructions](../instructions.md), [Claude's
+  instructions](../CLAUDE.md), the [developer docs](../dev_docs.md) and this
+  `DevDocs/` folder (design philosophy, design process, code explanations,
+  update notes).
+- Linked the docs from the README.
+- No code changes.
+- Verified: links between documents checked; manual checked against the code
+  (tools, keys, settings and ranges, presets).
+
+### 2026-12-22: Simulator copied in (`development_claude`)
+
+Commit `2d34adf`: "Add ripple tank simulator".
+
+- Copied `index.html`, `css/`, `fonts/` and `js/` from the Public repository's
+  `ripple-tank-simulator` branch (`html/ripple-tank` at `cf3f20f`), byte for
+  byte. Left out the old detailed README (its content now lives in `docs/`) and
+  a stray test screenshot.
+- Verified: files identical to the source commit; page loads with no errors.
+
+### 2026-12-22: Repository created (`main`)
+
+Commit `30b2506`: "Initial commit: README".
+
+- A brief README describing the project.
+
+## Earlier history (Public repository, `ripple-tank-simulator` branch)
+
+The simulator was first developed in `tahmeedKENJI/Public` under
+`html/ripple-tank/`. Those commits are not in this repository's history; they
+are summarised here.
+
+### 2026-12-21: Gridlines, snap to grid and rotation snap (`cf3f20f`)
+
+- Gridlines in the 2D view with spacing and an opacity slider; snap each
+  object's pivot to the grid; snap rotation to a typed interval; Alt bypasses
+  snapping; pivot marker on the selected object. Settings saved with the page.
+- Verified: browser test of placing, dragging, Alt-drag, rotate handle, Q/E and
+  the slider with snapping; reload keeps the settings; contrast audit passed.
+- Note: this commit also re-added a stray test screenshot (`wr_lens.png`) to
+  that branch. It was not copied into this repository.
+
+### 2026-12-21: Keep the tank across page refreshes (`0384080`)
+
+- Objects, tank size and settings saved to `localStorage` about once a second
+  and on page hide; restored on load; broken data falls back to the default
+  preset.
+- Verified: change everything, reload, compare state; corrupt and partial saved
+  data handled.
+
+### 2026-12-21: Laser source (`f679ea5`)
+
+- New laser source: Gaussian beam, adjustable width, collimated or focused (key
+  K); "Laser through a glass block" preset. Rotate handles keep angles within
+  ±180°.
+- Verified: beam widths within 5% of Gaussian-beam theory; backward leakage
+  under 1%; focal shift matches theory; UI test of placing and every handle.
+
+### 2026-12-21: PML edges and matched opaque absorber (`e17501a`)
+
+- Solver rewritten in first-order staggered form with a perfectly matched layer
+  at the edges; opaque obstacles became matched absorbers.
+- Verified: edge echo down from 6–48% to about 0.001%; opaque reflection down
+  from 29–61% to 1–3%; open-water results match the old solver to 1e-6.
+
+### 2026-12-21: Multi-tone (FDM) sources (`c7cb8fb`)
+
+- Up to 8 extra tones per source; Multi-tone (FDM) preset.
+- Verified: per-tone signals sum exactly to the total; two-tone line source
+  equals the sum of single-tone runs.
+
+### 2026-12-21: Receiver arrays and fixed waveform range (`b6e2c96`)
+
+- Receiver array (stacked traces or image); waveform range auto per lane,
+  shared or fixed.
+
+### 2026-12-21: Remove stray screenshot (`10f98d5`)
+
+- Removed a test screenshot committed by mistake.
+
+### 2026-12-21: Light theme reworked for legibility, "White & Red" (`64de07a`)
+
+- Plainer design, Schibsted Grotesk, higher contrast, three-stop wave colours
+  with a Flat picker.
+- Verified: contrast audit, every text element at least 4.5:1 and 12 px.
+
+### 2026-12-21: Theme documentation (`3606d5c`)
+
+- README section on themes.
+
+### 2026-12-21: Theme system with a new light theme (`cbb80b3`)
+
+- Theme switching; first white-and-red ("Ivory & Crimson") theme alongside
+  Midnight.
+
+### 2026-12-21: Slower default speed, collapsible panels, 2D zoom, 3D pan (`eddf8c2`)
+
+- Speed as a fraction of real time (default 0.10×); collapsible panels; scroll
+  to zoom and pan in 2D; camera panning in 3D.
+
+### 2026-12-21: Line source, number inputs, resizable tank, wave colours (`618af06`)
+
+- Line source (plane waves); number boxes beside sliders; resizable tank; peak
+  and trough colour pickers.
+
+### 2026-12-21: First prototype (`c068f70`)
+
+- Point, linear array and parabolic headlight sources; receivers with
+  waveforms; reflective, opaque and refractive obstacles (line, parabola, box,
+  circle, lens); 2D and 3D views; presets.

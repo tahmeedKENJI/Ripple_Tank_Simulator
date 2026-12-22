@@ -1,0 +1,187 @@
+# Design process
+
+How features are designed and checked, followed by a record of the main design
+decisions so far and the measurements behind them. Add to the record whenever a
+decision is made that a future developer would otherwise have to rediscover.
+
+## How a feature is designed
+
+1. **Pin down the request.** What should the user be able to do, and what would
+   a real ripple tank do? If the request is ambiguous in a way that changes the
+   result, ask the owner; otherwise pick the natural analogue and say so.
+2. **Find its place in the structure.** Most features touch the same points:
+   a type in `objects.js` (defaults, geometry, emitters, handles, hit test,
+   schema), drawing in `render2d.js` (and `render3d.js` if it shows in 3D), a
+   tool button and key, a preset if it deserves a demo, and the docs. See
+   [code_explanations.md](code_explanations.md).
+3. **Decide how to measure it** before building it, for anything physical:
+   which quantity, compared with what theory or reference run, and what counts
+   as good enough.
+4. **Build the smallest version that works**, then measure. If the numbers are
+   off, find out why before polishing.
+5. **Look at it.** Screenshots in both themes, at normal size and zoomed, with
+   the feature selected and not.
+6. **Re-check what it could break**: the earlier browser checks, saved state,
+   both themes, the contrast audit.
+7. **Write it down**: user manual, code explanations, this record, update notes.
+
+## Decision record
+
+Newest last. Each entry: the problem, what was decided and why, and the
+evidence.
+
+### Solver: 2D wave equation on a 1 mm grid
+
+- **Decision**: solve `u_tt = c² ∇²u` with explicit finite differences on a
+  1 mm grid. Wave speed 300 mm/s (0.3 m/s), time step 1/600 s, so the Courant
+  number is 0.5 (stable up to 1/√2). Frequencies 3–40 Hz give wavelengths of
+  100 down to 7.5 mm, at least 7.5 cells per wavelength.
+- **Why**: real ripple tanks run at 5–30 Hz with wavelengths of a centimetre or
+  two; a 1 mm grid resolves that well on a CPU at interactive speed.
+- **Refraction** is a lower local wave speed, `c/n`, with *n* limited to
+  0.75–3 by stability and resolution.
+
+### Sources are soft
+
+- **Decision**: sources add a weighted signal to a small Gaussian patch of
+  cells instead of forcing the cells to a value.
+- **Why**: a hard source acts like an obstacle and scatters incoming waves. A
+  soft source is transparent, so sources can sit anywhere, even in another
+  source's beam.
+
+### Display compression
+
+- **Decision**: map heights through `tanh(gain × height)` onto a colour scale.
+- **Why**: amplitudes near a source are much larger than diffracted waves far
+  away; linear colour either clips the source or hides the diffraction.
+
+### Line source: one-sided plane waves
+
+- **Problem**: a single driven strip radiates equally both ways.
+- **Decision**: a second strip a quarter wavelength behind, driven inverted and
+  delayed by its travel time. Backwards the two cancel; forwards they add.
+  Drive scaled by frequency (`0.06 × f / 15` per unit length) so the plane-wave
+  amplitude stays near 0.8 × amplitude at every frequency. Custom-length lines
+  get softened ends to limit edge diffraction.
+- **Evidence**: backward leakage about 1% (with a reflection-free edge; earlier
+  figures of about 4% were mostly edge echo).
+
+### Playback speed as a fraction of real time
+
+- **Problem**: the first version ran a fixed number of steps per frame, too
+  fast at start-up and dependent on the display's refresh rate.
+- **Decision**: speed is a fraction of real time (0.01×–1×, logarithmic slider,
+  default 0.10×). Each frame accumulates `speed × frame time / time step`
+  steps, capped at 20 per frame so big tanks slow down instead of freezing.
+
+### Themes and legibility
+
+- **First attempt** at a white-and-red theme used tracked capitals, an italic
+  display wordmark, hairline rules and an accent bar. Owner feedback: it felt
+  machine-made, and some text was hard to read.
+- **Decision**: strip the ornaments, use one plain but characterful typeface
+  (Schibsted Grotesk, bundled, SIL Open Font License), sentence case, one red,
+  dark ink on white. Make legibility a checked requirement: every text element
+  at least 4.5:1 contrast and 12 px, verified by an in-browser audit.
+- **Detail**: tabular figures in this font spaced out punctuation ("0 . 10"), so
+  they are off.
+- **Wave colours**: a two-colour peak/trough scale tinted still water pink in
+  the light theme. A three-stop scale (trough → flat → peak) fixed it, and
+  added the *Flat* colour picker.
+
+### Receiver arrays
+
+- **Decision**: a line of probes recorded as separate channels, shown either as
+  stacked traces (wiggle plot) or as an image (element × time) in the wave
+  colours.
+- **Why**: stacked traces show wavefront tilt and arrival times; the image shows
+  interference fringes across many elements at once.
+- **Fixed vertical range**: receiver lanes can share one scale or use a fixed
+  ±value so amplitudes compare directly; source lanes always auto-scale, since
+  drive signals are not comparable with surface heights.
+
+### Multiple frequencies (FDM)
+
+- **Decision**: every source carries a main tone plus up to 8 extra tones; the
+  signal is their sum under one shared envelope, so the parts add up exactly to
+  the whole. In pulse mode each tone gets its own burst, all centred together.
+- **Line sources** need a separate strip pair per tone: a single quarter-wave
+  spacing for one frequency cancels the forward wave at twice that frequency.
+- **Evidence**: per-tone signals sum to the total within 1e-16; a 15 + 30 Hz
+  line equals the sum of the two single-tone lines (forward 0.699 / 0.659,
+  backward 0.008 / 0.006).
+- **Bug caught**: sources shared one default `tones` array through a shallow
+  copy; `create()` now gives each source its own copy.
+
+### Absorbing edges: from sponge to PML
+
+- **Problem**: after running for a while, waves looked distorted. Cause: the
+  absorbing edge was a 30-cell damping sponge, and damping that ramps up over a
+  wavelength or two looks to the wave like a change of medium, so part of the
+  wave reflects.
+- **Measured** (probe signal minus the same run in a huge tank where no echo
+  returns, as a fraction of a perfect mirror's echo): the sponge reflected
+  6.5% at 30 Hz up to 48% at 6 Hz. Mur boundary conditions plus sponge variants
+  only reached 4–30%.
+- **Decision**: rewrite the solver in first-order form (height `p` at cell
+  centres, velocities on the faces of a staggered grid) and use a split-field
+  perfectly matched layer: 30 cells, cubic profile, target reflection 1e-5.
+- **Evidence**: edge echo about 0.001% at every frequency tested, head-on, at
+  45° and into a corner. In open water the new solver matches the old one to
+  1.2e-6 against a peak of 1.245, so speeds, refraction and source calibration
+  are unchanged. Cost rose from 0.64 to 1.11 ms per step at 400 × 250 and from
+  5.8 to 9.2 ms at 1000 × 800.
+- **Source injection**: in first-order form a forcing on `u_tt` enters `p` as
+  its running sum, so each emitter keeps an accumulator; that preserved the old
+  calibration exactly.
+
+### Opaque obstacles: a matched absorber
+
+- **Problem**: opaque obstacles were damping regions too, and reflected 29–61%,
+  behaving half like mirrors.
+- **Decision**: apply the same damping to height and velocity, which keeps the
+  material's impedance equal to open water's, and blur the mask into a short
+  ramp. Damping strength 0.6 per step.
+- **Evidence**: about 1–3% reflected, nothing transmitted even through 8 mm.
+  At 0.3, 0.5% leaked through, so 0.6 was kept.
+
+### Laser source
+
+- **Decision**: a one-sided strip pair (as for the line source, per tone)
+  weighted across its aperture by a Gaussian, exp(−y²/w₀²), with the beam width
+  defined as the 1/e² intensity diameter 2w₀. Focusing delays each 1 mm row so
+  every row arrives at the focus together; this works for pulses too. Default
+  30 Hz and 50 mm, a compromise between beam spread and numerical dispersion.
+- **Why not thinner**: a real laser is thousands of wavelengths wide. At
+  wavelengths of 7–100 mm a beam spreads at about λ/(πw₀). That is physics,
+  documented rather than hidden.
+- **Evidence**: at 30 Hz, a 50 mm beam measured 57 / 74 / 96 / 120 mm wide at
+  100 / 200 / 300 / 400 mm, within 5% of Gaussian-beam theory (56 / 71 / 91 /
+  114). Backward leakage under 1%. An 80 mm beam focused at 200 mm reached a
+  30 mm waist near 160–180 mm, matching the theoretical focal shift (173 mm).
+  Cost: under 0.1 ms per step normally, 0.3 ms for a 200 mm focused beam with
+  four tones.
+- **Side fix**: a rotate handle placed behind an object produced angles like
+  −315°; rotate handles now wrap angles into ±180°.
+
+### Saved page state
+
+- **Decision**: serialise the objects and settings to `localStorage` about once
+  a second (only when the serialised text changed) and when the page is hidden
+  or closed; restore on load. The wave field itself is not saved.
+- **Why**: hooking every possible mutation is fragile; comparing a snapshot is
+  cheap (a few kilobytes) and catches every change.
+- **Robustness**: restored objects are rebuilt from their type's defaults first
+  (so older saves gain new fields), unknown types are skipped, and unreadable
+  data falls back to the default preset.
+
+### Grid and snapping
+
+- **Decision**: gridlines from the tank's top-left corner, a stronger line
+  every fifth, lines thinner than 5 px apart left out. Snapping applies to each
+  object's pivot (its own origin), so the snapped point is the one the object
+  rotates about. Rotation snap rounds any angle change from handles, the
+  rotation slider and Q/E. Alt bypasses snapping for one drag.
+- **Choices**: a typed rotation value is used exactly (an explicit number
+  should not be overridden); resizing does not snap (only translation and
+  rotation were asked for).
