@@ -16,7 +16,7 @@
   }
 
   function recolor(objects) {
-    for (const o of objects) if (o.kind !== 'obstacle') o.color = paletteColor(o);
+    for (const o of objects) if (o.kind === 'source' || o.kind === 'receiver') o.color = paletteColor(o);
   }
 
   const MATERIALS = {
@@ -63,7 +63,35 @@
     box: { kind: 'obstacle', label: 'Box', defaults: () => ({ w: 60, h: 40 }) },
     circle: { kind: 'obstacle', label: 'Circle', defaults: () => ({ r: 25 }) },
     lens: { kind: 'obstacle', label: 'Lens', defaults: () => ({ aperture: 110, thickness: 34 }) },
+    // Doppler Zone: a drawn curve (see paths.js) that can carry a moving point
+    // source or receiver. Its kind follows what it carries: 'source',
+    // 'receiver', or 'path' when it carries nothing.
+    path: {
+      kind: 'path', label: 'Path',
+      defaults: () => ({
+        ...SOURCE_DEFAULTS, shape: 'line', pts: [[-50, 0], [50, 0]], r: 40, anchors: [], closed: false,
+        carries: 'none', motion: 'constant', speed: 100, accel: 50, replay: 'sweep', direction: 'forward',
+      }),
+    },
   };
+
+  /** The kind a path has for what it carries. */
+  const pathKind = (o) => (o.carries === 'source' ? 'source' : o.carries === 'receiver' ? 'receiver' : 'path');
+
+  /**
+   * Bring a path's kind (and colour) in line with what it carries. A path
+   * that starts carrying something takes the next colour of that kind.
+   */
+  function syncPathKind(o) {
+    if (o.type !== 'path') return;
+    const kind = pathKind(o);
+    if (kind === o.kind) return;
+    o.kind = kind;
+    if (kind === 'path') { delete o.color; return; }
+    counters[kind] = (counters[kind] || 0) + 1; // colour from the S / R sequence
+    o.colorIndex = counters[kind] - 1;
+    o.color = paletteColor(o);
+  }
 
   // Name counters: sources and receivers share one each (S1, S2… / R1, R2…),
   // obstacles count per shape (Line 1, Box 1…).
@@ -86,7 +114,8 @@
   function spanLength(o) {
     return o.type === 'linesrc' && o.span === 'full' ? 2 * Math.hypot(tank.W, tank.H) : o.length;
   }
-  const counterKey = (o) => (o.kind === 'obstacle' ? o.type : o.kind);
+  // Paths count by type ("Path 1") whatever they carry.
+  const counterKey = (o) => (o.kind === 'obstacle' || o.type === 'path' ? o.type : o.kind);
   const nextCount = (o) => (counters[counterKey(o)] = (counters[counterKey(o)] || 0) + 1);
 
   function resetCounters() {
@@ -111,16 +140,20 @@
     const { type, x, y, ...rest } = saved;
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     const keep = nextId;
-    const o = create(type, x, y, rest);
+    const savedIndex = rest.colorIndex;
+    const o = create(type, x, y, { ...rest, kind: TYPES[type].kind });
     if (!Number.isFinite(o.id)) o.id = keep;
-    o.kind = TYPES[type].kind;
-    if (o.kind !== 'obstacle') o.color = paletteColor(o);
+    o.kind = type === 'path' ? pathKind(o) : TYPES[type].kind;
+    if (o.kind === 'source' || o.kind === 'receiver') {
+      o.colorIndex = Number.isFinite(savedIndex) ? savedIndex : o.colorIndex || 0;
+      o.color = paletteColor(o);
+    }
     return o;
   }
 
   function assignName(o) {
     const k = nextCount(o);
-    if (o.kind === 'source' || o.kind === 'receiver') {
+    if ((o.kind === 'source' || o.kind === 'receiver') && o.type !== 'path') {
       o.name = (o.kind === 'source' ? 'S' : 'R') + k;
       o.colorIndex = k - 1;
       o.color = paletteColor(o);
@@ -134,7 +167,7 @@
     if (!T) throw new Error('Unknown object type ' + type);
     const o = { id: nextId++, type, kind: T.kind, x, y, angle: 0, ...T.defaults() };
     assignName(o);
-    if (T.kind === 'source') {
+    if (T.kind === 'source' || type === 'path') {
       o.start = 0; // sim time the source was switched on (for its envelope)
     } else if (T.kind === 'obstacle') {
       o.material = 'reflective';
@@ -143,7 +176,11 @@
     Object.assign(o, opts);
     if (opts.angleDeg !== undefined) { o.angle = RT.rad(opts.angleDeg); delete o.angleDeg; }
     // Each source owns its tone list (the defaults object is shared).
-    if (T.kind === 'source') o.tones = (o.tones || []).map((tn) => ({ ...tn }));
+    if (T.kind === 'source' || type === 'path') o.tones = (o.tones || []).map((tn) => ({ ...tn }));
+    if (type === 'path') {
+      o.kind = 'path';
+      syncPathKind(o);
+    }
     return o;
   }
 
@@ -279,6 +316,7 @@
       case 'linesrc': return spanLength(o) / 2;
       case 'rxarray': return o.length / 2;
       case 'laser': return Math.hypot(LASER_BODY, o.width);
+      case 'path': return RT.paths.boundRadius(o);
       default: return 4;
     }
   }
@@ -464,6 +502,11 @@
             els.push({ ...strip(sim, o, -d, L), src: o, delay: d / K.C_CELLS, gain: -g, tone: i });
           }
         });
+      } else if (o.type === 'path') {
+        // A moving point source: one blob, moved to the carrier's position
+        // before every step by RT.paths.advanceAll().
+        const [px, py] = RT.paths.pos(o);
+        els.push({ ...blob(sim, px, py), src: o, delay: 0, gain: POINT_GAIN, mover: o });
       } else if (o.type === 'laser') {
         // A one-sided line source (front strip plus an inverted strip a
         // quarter wave behind, per tone) with a Gaussian profile. Focusing
@@ -499,6 +542,7 @@
    * apply(o, lx, ly, wx, wy) updates the object from the pointer position.
    */
   function handles(o) {
+    if (o.type === 'path') return RT.paths.handles(o);
     const out = [];
     const rotateAt = (lx, ly = 0, offset = 0) =>
       out.push({
@@ -587,6 +631,10 @@
   /** Does the world point (wx, wy) hit the object, with a tolerance in cells? */
   function hit(o, wx, wy, tol) {
     if (o.type === 'point' || o.type === 'receiver') return Math.hypot(wx - o.x, wy - o.y) <= Math.max(tol, 4);
+    if (o.type === 'path') {
+      const [cx, cy] = RT.paths.pos(o);
+      return RT.paths.distanceTo(o, wx, wy) <= tol + 2 || (o.carries !== 'none' && Math.hypot(wx - cx, wy - cy) <= Math.max(tol, 6));
+    }
     const [lx, ly] = toLocal(o, wx, wy);
     if (o.type === 'array' || o.type === 'linesrc' || o.type === 'rxarray') {
       const half = spanLength(o) / 2;
@@ -608,6 +656,9 @@
     const f = [];
     const D = Math.max(tank.W, tank.H);
     const big = Math.round(1.5 * D);
+    if (o.type === 'path') {
+      f.push({ key: 'carries', label: 'Carries', options: [['none', 'Nothing (path only)'], ['source', 'Point source (Tx)'], ['receiver', 'Point receiver (Rx)']] });
+    }
     if (o.kind === 'source') {
       f.push({ key: 'freq', label: 'Frequency', unit: 'Hz', min: 3, max: 40, step: 0.5 });
       f.push({ key: 'amp', label: 'Amplitude', min: 0, max: 3, step: 0.05 });
@@ -638,6 +689,15 @@
     if (o.type === 'headlight') {
       f.push({ key: 'focal', label: 'Focal length', unit: 'mm', min: 3, max: 60, step: 1 });
       f.push({ key: 'aperture', label: 'Aperture', unit: 'mm', min: 10, max: Math.round(0.8 * D), step: 1 });
+    }
+    if (o.type === 'path') {
+      const moving = (o) => o.carries !== 'none';
+      f.push({ key: 'motion', label: 'Velocity', options: [['constant', 'Constant velocity'], ['accel', 'Acceleration']], showIf: moving });
+      f.push({ key: 'speed', label: 'Speed', unit: 'mm/s', min: 0, max: RT.paths.VMAX, step: 1, showIf: moving });
+      f.push({ key: 'accel', label: 'Acceleration', unit: 'mm/s²', min: -1000, max: 1000, step: 5, showIf: (o) => moving(o) && o.motion === 'accel' });
+      f.push({ key: 'replay', label: 'Replay', options: [['sweep', 'Sweep (restart at start)'], ['oscillate', 'Oscillate (back and forth)']], showIf: moving });
+      f.push({ key: 'direction', label: 'Direction', options: [['forward', 'Forward'], ['reverse', 'Reverse']], showIf: moving });
+      if (o.shape === 'circle') f.push({ key: 'r', label: 'Radius', unit: 'mm', min: 3, max: Math.round(D / 2), step: 1 });
     }
     if (o.kind === 'obstacle') {
       f.push({ key: 'material', label: 'Material', options: Object.entries(MATERIALS).map(([k, v]) => [k, v.label]) });
@@ -682,6 +742,6 @@
     create, clone, resetCounters, toLocal, toWorld, lensGeom, parabolaDepth,
     insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema,
     setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY,
-    exportCounters, importCounters, restore,
+    exportCounters, importCounters, restore, syncPathKind, blob,
   };
 })();

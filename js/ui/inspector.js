@@ -2,7 +2,8 @@
 (function () {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  const KIND_ICON = { source: '◉', receiver: '⊕', obstacle: '▭' };
+  const KIND_ICON = { source: '◉', receiver: '⊕', obstacle: '▭', path: '∿' };
+  const swatchOf = (o) => o.color || RT.theme.swatch[o.material] || RT.theme.canvas.path;
 
   function getVal(o, key) {
     return key === 'angleDeg' ? Math.round(RT.deg(o.angle) * 10) / 10 : o[key];
@@ -35,13 +36,24 @@
       const o = this.app.selected;
       this.current = o;
       const el = this.propsEl;
+      const many = this.app.selection.length;
+      if (many > 1) {
+        // Several objects: summary, duplicate and delete apply to all of them.
+        el.innerHTML = `<p><b>${many} objects selected</b></p>
+          <p class="muted small">Drag any of them to move them together. <kbd>Q</kbd>/<kbd>E</kbd> rotate each one; <kbd>Delete</kbd> removes them all. Click one object to edit it on its own.</p>
+          <div class="btn-row"><button data-act="dup">Duplicate all</button><button data-act="del" class="danger">Delete all</button></div>`;
+        this.fields = [];
+        el.querySelector('[data-act="dup"]').addEventListener('click', () => this.app.duplicateSelection());
+        el.querySelector('[data-act="del"]').addEventListener('click', () => this.app.removeMany(this.app.selection));
+        return;
+      }
       if (!o) {
         el.innerHTML = '<p class="muted">Select an object in the tank, or pick a tool on the left and click in the tank to add one.</p>';
         this.fields = [];
         return;
       }
       const typeLabel = RT.TYPES[o.type].label;
-      let html = `<div class="prop-head"><span class="swatch" style="background:${o.color || RT.theme.swatch[o.material]}"></span>
+      let html = `<div class="prop-head"><span class="swatch" style="background:${swatchOf(o)}"></span>
         <input class="name" data-key="name" value="${esc(o.name)}" spellcheck="false">
         <span class="muted small">${esc(typeLabel)}</span></div>`;
       this.fields = RT.objects.schema(o);
@@ -61,6 +73,7 @@
       }
       if (o.kind === 'source') html += this.tonesHtml(o);
       html += `<div class="pos muted small" data-pos></div>`;
+      if (o.type === 'path') html += `<p class="info muted small" data-info></p>`;
       if (o.kind === 'source' || o.kind === 'obstacle' || o.kind === 'receiver') {
         html += '<div class="btn-row"><button data-act="dup">Duplicate</button><button data-act="del" class="danger">Delete</button></div>';
       }
@@ -107,8 +120,8 @@
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter') box.blur(); });
       });
       this.bindTones(o);
-      el.querySelector('[data-act="dup"]')?.addEventListener('click', () => this.app.duplicate(o));
-      el.querySelector('[data-act="del"]')?.addEventListener('click', () => this.app.remove(o));
+      el.querySelector('[data-act="dup"]')?.addEventListener('click', () => this.app.duplicateSelection());
+      el.querySelector('[data-act="del"]')?.addEventListener('click', () => this.app.removeMany([o]));
       this.refresh();
     }
 
@@ -195,14 +208,18 @@
       if (pos) pos.textContent = `x ${o.x.toFixed(0)} mm, y ${o.y.toFixed(0)} mm`;
       const lam = el.querySelector('[data-lambda]');
       if (lam) lam.textContent = lambdaText(o);
+      const info = el.querySelector('[data-info]');
+      if (info) info.textContent = RT.paths.info(o);
     }
 
     buildList() {
       const app = this.app;
       const items = app.objects.map((o) => {
-        const color = o.color || RT.theme.swatch[o.material];
-        const sub = o.kind === 'obstacle' ? RT.MATERIALS[o.material].label.split(' ')[0] : RT.TYPES[o.type].label;
-        return `<li data-id="${o.id}" class="${o === app.selected ? 'sel' : ''}">
+        const color = swatchOf(o);
+        const sub = o.kind === 'obstacle' ? RT.MATERIALS[o.material].label.split(' ')[0]
+          : o.type === 'path' ? { none: 'Path', source: 'Path · Tx', receiver: 'Path · Rx' }[o.carries]
+            : RT.TYPES[o.type].label;
+        return `<li data-id="${o.id}" class="${app.isSelected(o) ? 'sel' : ''}">
           <span class="ico" style="color:${color}">${KIND_ICON[o.kind]}</span>
           <span class="nm">${esc(o.name)}</span><span class="muted small">${esc(sub)}</span>
           <button class="x" title="Delete" data-del="${o.id}">×</button></li>`;
@@ -211,7 +228,8 @@
       this.listEl.querySelectorAll('li[data-id]').forEach((li) => {
         li.addEventListener('click', (e) => {
           const o = app.objects.find((x) => x.id === +li.dataset.id);
-          if (e.target.dataset.del) app.remove(o);
+          if (e.target.dataset.del) app.removeMany([o]);
+          else if (e.shiftKey) app.toggleSelect(o);
           else app.select(o);
         });
       });

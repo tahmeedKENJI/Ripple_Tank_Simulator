@@ -326,8 +326,8 @@
       // Posts for sources and receivers.
       const pos = [], col = [], caps = [], capCol = [];
       for (const o of app.objects) {
-        if (o.kind === 'obstacle') continue;
-        let pts = [[o.x, o.y]];
+        if (o.kind !== 'source' && o.kind !== 'receiver') continue;
+        let pts = o.type === 'path' ? [RT.paths.pos(o)] : [[o.x, o.y]];
         if (o.type === 'array' || o.type === 'linesrc') {
           // Posts every ~50 mm along the line, skipping any outside the tank.
           const L = RT.objects.spanLength(o);

@@ -120,5 +120,60 @@
       ],
     },
     empty: { label: 'Empty tank (keep size)', build: () => [] },
+
+    // ---------------------------------------------------- Doppler Zone
+    // `ws: 'doppler'` lists a preset in the Doppler Zone's menu instead.
+    'doppler-pass': {
+      ws: 'doppler',
+      label: 'Passing source',
+      tank: [600, 320],
+      build: (W, H) => [
+        // A 20 Hz source at Mach 0.4 sweeps left to right. R1 ahead hears a
+        // higher pitch (about 33 Hz), R2 behind a lower one (about 14 Hz).
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-200, 0], [200, 0]], carries: 'source', freq: 20, speed: 120 }),
+        C('receiver', W - 40, H / 2),
+        C('receiver', 40, H / 2),
+      ],
+    },
+    'doppler-mach': {
+      ws: 'doppler',
+      label: 'Supersonic source (Mach cone)',
+      tank: [700, 320],
+      build: (W, H) => [
+        // Faster than the waves (Mach 1.5): the wavefronts pile up into a cone.
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-280, 0], [280, 0]], carries: 'source', freq: 15, speed: 450 }),
+        C('receiver', W / 2 + 100, H / 2 + 100),
+      ],
+    },
+    'doppler-circle': {
+      ws: 'doppler',
+      label: 'Circling source',
+      tank: [600, 360],
+      build: (W, H) => [
+        C('path', W / 2 - 80, H / 2, { shape: 'circle', r: 80, carries: 'source', freq: 15, speed: 150 }),
+        C('receiver', W - 70, H / 2),
+      ],
+    },
+    'doppler-observer': {
+      ws: 'doppler',
+      label: 'Moving receiver',
+      tank: [600, 320],
+      build: (W, H) => [
+        // A stationary source; the receiver runs back and forth towards and away from it.
+        C('point', 70, H / 2, { freq: 20 }),
+        C('path', W / 2 + 60, H / 2, { shape: 'line', pts: [[-150, 0], [150, 0]], carries: 'receiver', speed: 150, replay: 'oscillate' }),
+      ],
+    },
+    'doppler-accel': {
+      ws: 'doppler',
+      label: 'Accelerating source',
+      tank: [600, 320],
+      build: (W, H) => [
+        // Starts slow and speeds up along the path; the pitch ahead keeps rising.
+        C('path', W / 2, H / 2, { shape: 'line', pts: [[-220, 0], [220, 0]], carries: 'source', freq: 18, motion: 'accel', speed: 20, accel: 150 }),
+        C('receiver', W - 30, H / 2),
+      ],
+    },
+    'doppler-empty': { ws: 'doppler', label: 'Empty tank (keep size)', build: () => [] },
   };
 })();

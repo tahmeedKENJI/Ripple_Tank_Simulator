@@ -4,6 +4,9 @@
 (function () {
   const K = RT.const;
 
+  /** Objects with a waveform lane: sources and receivers (including path carriers). */
+  const traced = (o) => o.kind === 'source' || o.kind === 'receiver';
+
   /** Number of recorded channels for an object. */
   const channels = (o) => (o.type === 'rxarray' ? RT.objects.elementPositions(o).length : 1);
 
@@ -25,7 +28,7 @@
     sync(objects) {
       const live = new Set();
       for (const o of objects) {
-        if (o.kind === 'obstacle') continue;
+        if (!traced(o)) continue;
         live.add(o.id);
         const ch = channels(o);
         const cur = this.buffers.get(o.id);
@@ -40,10 +43,11 @@
       const t = sim.time;
       const h = this.head;
       for (const o of objects) {
-        if (o.kind === 'obstacle') continue;
+        if (!traced(o)) continue;
         const list = this.buffers.get(o.id);
         if (!list) continue;
         if (o.kind === 'source') list[0][h] = RT.signal(o, t);
+        else if (o.type === 'path') { const [x, y] = RT.paths.pos(o); list[0][h] = sim.sample(x, y); }
         else if (o.type === 'rxarray') {
           const pts = RT.objects.elementPositions(o);
           for (let k = 0; k < list.length && k < pts.length; k++) list[k][h] = sim.sample(pts[k][0], pts[k][1]);
@@ -238,7 +242,7 @@
         const laneH = heights[k];
         const peak = peaks.get(o.id);
         const scale = this.scaleFor(o, peak);
-        if (o === app.selected) { ctx.fillStyle = T.sel; ctx.fillRect(0, y0, this.cssW, laneH); }
+        if (app.isSelected(o)) { ctx.fillStyle = T.sel; ctx.fillRect(0, y0, this.cssW, laneH); }
         ctx.strokeStyle = T.lane;
         ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(0, y0 + laneH - 0.5); ctx.lineTo(this.cssW, y0 + laneH - 0.5); ctx.stroke();
@@ -281,9 +285,11 @@
         ctx.fillText(o.name, 10, y0 + 16);
         ctx.fillStyle = T.sub;
         ctx.font = T.subFont;
-        const kindLabel = o.kind === 'source'
-          ? { array: 'array', headlight: 'reflector', linesrc: 'line', point: 'point', laser: 'laser' }[o.type] + ' drive'
-          : o.type === 'rxarray' ? `array, ${app.recorder.channelCount(o.id)} el.` : 'receiver';
+        const kindLabel = o.type === 'path'
+          ? (o.kind === 'source' ? 'moving source' : 'moving receiver')
+          : o.kind === 'source'
+            ? { array: 'array', headlight: 'reflector', linesrc: 'line', point: 'point', laser: 'laser' }[o.type] + ' drive'
+            : o.type === 'rxarray' ? `array, ${app.recorder.channelCount(o.id)} el.` : 'receiver';
         ctx.fillText(kindLabel, 10, y0 + 29);
         ctx.fillText('pk ' + peak.toFixed(3), 10, y0 + 42);
         const fixed = o.kind === 'receiver' && app.scopeRange !== 'auto';

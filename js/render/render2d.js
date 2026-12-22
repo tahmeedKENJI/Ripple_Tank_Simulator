@@ -175,15 +175,19 @@
         ctx.setLineDash([]);
       }
 
-      const order = { obstacle: 0, source: 1, receiver: 2 };
-      const objs = [...app.objects].sort((a, b) => order[a.kind] - order[b.kind]);
+      // Obstacles, then paths, then sources, then receivers on top.
+      const order = (o) => (o.type === 'path' ? 0.5 : { obstacle: 0, source: 1, receiver: 2 }[o.kind]);
+      const objs = [...app.objects].sort((a, b) => order(a) - order(b));
       ctx.save();
       ctx.beginPath();
       ctx.rect(this.ox, this.oy, W * s, H * s); // objects may hang over the rim
       ctx.clip();
-      for (const o of objs) this.drawObject(o, o === app.selected, o === this.hover);
+      for (const o of objs) this.drawObject(o, app.isSelected(o), o === this.hover);
+      if (app.draft) this.drawDraft(app.draft);
       ctx.restore();
       if (app.selected) this.drawHandles(app.selected);
+      if (app.marquee) this.drawMarquee(app.marquee);
+      if (app.lasso) this.drawLasso(app.lasso);
       this.drawScaleBar();
       if (app.tool === 'select') this.drawTankGrips();
       if (app.tankDrag) this.drawTankPreview(app.tankDrag);
@@ -310,7 +314,8 @@
 
     drawObject(o, selected, hovered) {
       const T = TC();
-      const glow = selected ? T.select : hovered ? T.hover : null;
+      const glow = selected ? T.select : hovered ? (this.app.tool === 'delete' ? T.accent : T.hover) : null;
+      if (o.type === 'path') { this.drawPath(o, glow); return; }
       if (o.kind === 'obstacle') {
         const st = T.materials[o.material];
         this.withLocal(o, (ctx, px) => {
@@ -506,6 +511,150 @@
       this.label(o.name, sx + 10, sy - 10, o.color);
     }
 
+    /** Screen-space polyline through world points [x0, y0, x1, y1, ...]. */
+    polyPath(xy, n) {
+      const ctx = this.ctx;
+      ctx.beginPath();
+      for (let k = 0; k < n; k++) {
+        const [sx, sy] = this.toScreen(xy[2 * k], xy[2 * k + 1]);
+        if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+    }
+
+    /**
+     * A Doppler Zone path: the curve (dashed when it carries nothing), arrows
+     * showing the direction of travel, a ring at the start, and the moving
+     * source or receiver at its current position.
+     */
+    drawPath(o, glow) {
+      const ctx = this.ctx, T = TC(), P = RT.paths.poly(o);
+      if (P.n < 2) return;
+      const col = o.color || T.path;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      this.polyPath(P.xy, P.n);
+      if (glow) { ctx.strokeStyle = glow; ctx.lineWidth = 7; ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = T.markerHalo; ctx.lineWidth = 4.5; ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2;
+      if (o.carries === 'none') ctx.setLineDash([6, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
+      // Direction arrows every ~90 px of screen length.
+      const L = P.length, rev = o.direction === 'reverse';
+      const step = 90 / this.scale;
+      for (let d = step / 2; d < L; d += step) {
+        const sAlong = rev ? L - d : d;
+        const [x, y] = RT.paths.pointAt(o, sAlong);
+        let [tx, ty] = RT.paths.tangentAt(o, sAlong);
+        if (rev) { tx = -tx; ty = -ty; }
+        const [sx, sy] = this.toScreen(x, y);
+        ctx.beginPath();
+        ctx.moveTo(sx + tx * 5, sy + ty * 5);
+        ctx.lineTo(sx - tx * 4 - ty * 4.5, sy - ty * 4 + tx * 4.5);
+        ctx.lineTo(sx - tx * 4 + ty * 4.5, sy - ty * 4 - tx * 4.5);
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+      // Start of travel.
+      const [s0x, s0y] = this.toScreen(...RT.paths.pointAt(o, rev ? L : 0));
+      ctx.beginPath(); ctx.arc(s0x, s0y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = T.markerHalo; ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
+      // The carrier.
+      const [cx, cy] = this.toScreen(...RT.paths.pos(o));
+      if (o.carries === 'source') {
+        ctx.fillStyle = col; ctx.strokeStyle = T.markerHalo; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.7;
+        ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (o.carries === 'receiver') {
+        const cross = () => {
+          ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+          ctx.moveTo(cx - 11, cy); ctx.lineTo(cx - 3, cy); ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 11, cy);
+          ctx.moveTo(cx, cy - 11); ctx.lineTo(cx, cy - 3); ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 11);
+        };
+        cross(); ctx.lineWidth = 4.5; ctx.strokeStyle = T.markerHalo; ctx.stroke();
+        cross(); ctx.lineWidth = 2; ctx.strokeStyle = col; ctx.stroke();
+      }
+      const lp = o.carries === 'none' ? [s0x, s0y] : [cx, cy];
+      this.label(o.name, lp[0] + 11, lp[1] - 10, col);
+    }
+
+    /** Preview of a path being drawn (line, circle, pen or freehand). */
+    drawDraft(d) {
+      const ctx = this.ctx, T = TC();
+      ctx.save();
+      ctx.strokeStyle = T.accent;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      const P = (x, y) => this.toScreen(x, y);
+      if (d.shape === 'line') {
+        ctx.moveTo(...P(...d.a)); ctx.lineTo(...P(...d.b));
+      } else if (d.shape === 'circle') {
+        const [cx, cy] = P(...d.c);
+        ctx.arc(cx, cy, d.r * this.scale, 0, Math.PI * 2);
+      } else if (d.shape === 'free') {
+        d.pts.forEach(([x, y], k) => (k ? ctx.lineTo(...P(x, y)) : ctx.moveTo(...P(x, y))));
+      } else if (d.shape === 'pen') {
+        const A = d.anchors;
+        if (A.length) {
+          ctx.moveTo(...P(A[0].x, A[0].y));
+          for (let i = 1; i < A.length; i++) {
+            const a = A[i - 1], b = A[i];
+            ctx.bezierCurveTo(...P(a.x + a.ox, a.y + a.oy), ...P(b.x + b.ix, b.y + b.iy), ...P(b.x, b.y));
+          }
+          if (d.hover && !d.dragging) { const a = A[A.length - 1]; ctx.bezierCurveTo(...P(a.x + a.ox, a.y + a.oy), ...P(...d.hover), ...P(...d.hover)); }
+        }
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (d.shape === 'pen') {
+        // Anchors (the first one larger: click it to close the path) and handles.
+        d.anchors.forEach((a, k) => {
+          const [sx, sy] = P(a.x, a.y);
+          if (a.ox || a.oy) {
+            ctx.strokeStyle = T.accentLine; ctx.lineWidth = 1;
+            const [hx, hy] = P(a.x + a.ox, a.y + a.oy), [ix, iy] = P(a.x + a.ix, a.y + a.iy);
+            ctx.beginPath(); ctx.moveTo(ix, iy); ctx.lineTo(hx, hy); ctx.stroke();
+            for (const [x, y] of [[hx, hy], [ix, iy]]) { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = T.accent; ctx.fill(); }
+          }
+          ctx.fillStyle = T.handleFill; ctx.strokeStyle = T.accent; ctx.lineWidth = 1.5;
+          const r = k === 0 ? 5.5 : 4;
+          ctx.beginPath(); ctx.rect(sx - r, sy - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
+
+    /** Box-select rectangle (world corners). */
+    drawMarquee(m) {
+      const ctx = this.ctx, T = TC();
+      const [x0, y0] = this.toScreen(m.x0, m.y0), [x1, y1] = this.toScreen(m.x1, m.y1);
+      ctx.save();
+      ctx.fillStyle = T.accent; ctx.globalAlpha = 0.08;
+      ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      ctx.globalAlpha = 1; ctx.strokeStyle = T.accent; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+      ctx.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0));
+      ctx.restore();
+    }
+
+    /** Lasso outline (world points). */
+    drawLasso(pts) {
+      if (pts.length < 2) return;
+      const ctx = this.ctx, T = TC();
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach(([x, y], k) => { const [sx, sy] = this.toScreen(x, y); if (k) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
+      ctx.closePath();
+      ctx.fillStyle = T.accent; ctx.globalAlpha = 0.08; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = T.accent; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]); ctx.stroke();
+      ctx.restore();
+    }
+
     arrow(ctx, px, x0, color) {
       const len = 16 * px;
       ctx.strokeStyle = color;
@@ -549,7 +698,9 @@
       return O.handles(o).map((h) => {
         const [wx, wy] = O.toWorld(o, h.lx, h.ly);
         const [sx, sy] = this.toScreen(wx, wy);
-        return { ...h, sx, sy };
+        const out = { ...h, sx, sy };
+        if (h.ctrl) [out.asx, out.asy] = this.toScreen(...O.toWorld(o, h.ax, h.ay));
+        return out;
       });
     }
 
@@ -583,6 +734,12 @@
           ctx.fillStyle = T.accent;
           ctx.beginPath(); ctx.arc(h.sx, h.sy, 5.5, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = T.accentInk; ctx.lineWidth = 1.5; ctx.stroke();
+        } else if (h.ctrl) {
+          // Bezier control handle: a small dot joined to its anchor.
+          ctx.strokeStyle = T.accentLine; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(h.asx, h.asy); ctx.lineTo(h.sx, h.sy); ctx.stroke();
+          ctx.fillStyle = T.accent; ctx.strokeStyle = T.handleStroke; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(h.sx, h.sy, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         } else {
           ctx.fillStyle = T.handleFill;
           ctx.strokeStyle = T.handleStroke;
