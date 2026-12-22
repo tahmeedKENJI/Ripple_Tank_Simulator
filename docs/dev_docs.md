@@ -24,7 +24,8 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 ## The development cycle
 
 1. **Request.** A change starts as a request from the owner, or as an issue
-   from another contributor.
+   from another contributor. Ideas not yet scheduled live in
+   [brainstorming.md](brainstorming.md).
 2. **Design.** Fit the change into the existing structure (see
    [code explanations](DevDocs/code_explanations/README.md)). For physics, decide
    first how it will be measured.
@@ -32,7 +33,8 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 4. **Verify.** See *Testing* below. Fix anything that fails, then check again.
 5. **Document.** Update the user manual, the matching per-file documents in
    the code explanations, the design process record and the update notes in
-   the same push.
+   the same push. If the change implements an idea from
+   [brainstorming.md](brainstorming.md), remove it from there.
 6. **Push.** To `development_claude` (Claude) or to an issue branch with a pull
    request (other contributors).
 7. **Release.** The owner merges `development_claude` into `main` when a set of

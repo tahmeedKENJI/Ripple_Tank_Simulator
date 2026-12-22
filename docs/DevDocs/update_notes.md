@@ -9,9 +9,21 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-22: Brainstorming file (`development_claude`)
+
+Commit "Docs: brainstorming file for ideas not built yet".
+
+- New [docs/brainstorming.md](../brainstorming.md): ideas for workspaces,
+  sources, analysis, obstacles, the Doppler Zone and the simulation, each with
+  a rough size and notes on how it could be built, plus parked ideas.
+- Process: an idea is removed from the file when it is implemented (it is then
+  documented like any feature) or rejected (with the reason in the design
+  process). Added to `dev_docs.md`, `CLAUDE.md` and the README.
+- Documentation only; no code changed.
+
 ### 2026-12-22: Wave speed, 100 Hz, Doppler obstacles, resizable panels (`development_claude`)
 
-Commit "Wave speed setting, 100 Hz sources, obstacles in the Doppler Zone and
+Commit `66f7dbf` "Wave speed setting, 100 Hz sources, obstacles in the Doppler Zone and
 resizable side panels".
 
 - **Wave speed**: a global setting in the Tank panel, 50–1000 mm/s (default
