@@ -736,3 +736,13 @@ the far field when that lies outside the tank. It is not measured there:
    array is 12.3–12.4° wide (theory 12.7°); steered to 30° / −45° it points
    within 1° and the widths match theory within 0.4° (tests/physics).
 
+### Manual chirps
+
+- **Request**: the same automatic / manual triggering for chirps.
+- **Decision**: the same setting and button, labelled for the waveform
+  (*Sweeps* and **Send chirp**). The chirp code was split into `sweep()`
+  (one sweep) and `chirp()` (automatic repetition), and a manual chirp sums
+  one `sweep()` per trigger, so the two modes send identical sweeps (checked
+  to 1e-9). The setting key stays `pulseMode`, so a manual pulse source
+  switched to chirp stays manual.
+

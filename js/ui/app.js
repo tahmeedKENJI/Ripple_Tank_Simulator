@@ -236,7 +236,7 @@
       this.inspector.buildList();
     }
 
-    /** Properties › Send pulse: one manual pulse from `o`, starting now (or when playback resumes). */
+    /** Properties › Send pulse / Send chirp: one manual pulse or sweep from `o`, starting now (or when playback resumes). */
     sendPulse(o) {
       O.trigger(o, this.sim.time);
     }

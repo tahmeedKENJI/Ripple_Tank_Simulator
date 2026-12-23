@@ -274,7 +274,14 @@
     for (const tn of list) if (tn.freq > 0 && tn.freq < fmin) fmin = tn.freq;
     if (!Number.isFinite(fmin)) return 0;
     let sum = 0;
-    if (src.wave === 'chirp') return only > 0 ? 0 : chirp(src, ts);
+    if (src.wave === 'chirp') {
+      if (only > 0) return 0;
+      if (src.pulseMode !== 'manual') return chirp(src, ts);
+      // Manual: one sweep per trigger, silent otherwise.
+      const T = clamp(src.chirpLen, 0.05, 10);
+      for (const t0 of triggerTimes(src)) sum += sweep(src, t - t0, T);
+      return sum;
+    }
     if (src.wave === 'pulse') {
       // A Gaussian burst per tone, all centred together; widths scale with 1/f.
       const tc = 1.5 / fmin;
@@ -311,8 +318,12 @@
    */
   function chirp(src, ts) {
     const T = clamp(src.chirpLen, 0.05, 10);
-    const tp = ts % Math.max(src.repeat, T);
-    if (tp > T || !src.amp) return 0;
+    return sweep(src, ts % Math.max(src.repeat, T), T);
+  }
+
+  /** One sweep, tp seconds into it (0 outside 0..T). */
+  function sweep(src, tp, T) {
+    if (tp < 0 || tp > T || !src.amp) return 0;
     const f0 = src.freq, f1 = src.chirpTo;
     if (!(f0 > 0) || !(f1 > 0)) return 0;
     const ph = 2 * Math.PI * (f0 * tp + ((f1 - f0) * tp * tp) / (2 * T)) + RT.rad(src.phase);
@@ -921,10 +932,14 @@
       f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Pulse'], ['chirp', 'Chirp (sweep)']] });
       f.push({ key: 'chirpTo', label: 'Sweep to', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5, showIf: (o) => o.wave === 'chirp' });
       f.push({ key: 'chirpLen', label: 'Sweep time', unit: 's', min: 0.05, max: 5, step: 0.05, showIf: (o) => o.wave === 'chirp' });
-      f.push({ key: 'pulseMode', label: 'Pulses', options: [['auto', 'Automatic (repeat)'], ['manual', 'Manual (trigger)']], showIf: (o) => o.wave === 'pulse' });
-      f.push({ key: 'repeat', label: 'Repeat every', unit: 's', min: 0.1, max: 6, step: 0.05, showIf: (o) => (o.wave === 'pulse' && o.pulseMode !== 'manual') || o.wave === 'chirp' });
+      // Pulses and chirps repeat on their own or wait for a trigger. (A
+      // waveform change rebuilds the panel, so the labels can follow it.)
+      const bursty = (q) => q.wave === 'pulse' || q.wave === 'chirp';
+      const chirpy = o.wave === 'chirp';
+      f.push({ key: 'pulseMode', label: chirpy ? 'Sweeps' : 'Pulses', options: [['auto', 'Automatic (repeat)'], ['manual', 'Manual (trigger)']], showIf: bursty });
+      f.push({ key: 'repeat', label: 'Repeat every', unit: 's', min: 0.1, max: 6, step: 0.05, showIf: (q) => bursty(q) && q.pulseMode !== 'manual' });
       // Action button (action: true): the app's sendPulse(o).
-      f.push({ key: 'sendPulse', label: 'Send pulse', action: true, showIf: (o) => o.wave === 'pulse' && o.pulseMode === 'manual' });
+      f.push({ key: 'sendPulse', label: chirpy ? 'Send chirp' : 'Send pulse', action: true, showIf: (q) => bursty(q) && q.pulseMode === 'manual' });
     }
     if (o.type === 'linesrc') {
       f.push({ key: 'emit', label: 'Emits', options: [['forward', 'One side (plane wave)'], ['both', 'Both sides']] });

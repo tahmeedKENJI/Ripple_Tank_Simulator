@@ -9,9 +9,22 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Manual chirps (`development_claude`)
+
+Commit "Manual triggering for chirps".
+
+- Chirp sources have the same Automatic / Manual setting as pulses
+  (labelled *Sweeps*), with a **Send chirp** button that plays one sweep per
+  click.
+- Docs: user manual, `objects.js` explanation, design process.
+- Verified: the whole suite, 139 tests, passes. New tests: a manual chirp is
+  silent until triggered, matches the automatic sweep sample for sample and
+  does not repeat; the settings are labelled Sweeps and Send chirp; in the
+  page, each click sends one sweep and nothing more.
+
 ### 2026-12-23: Workspace features stay in their workspace (`development_claude`)
 
-Commit "Keep each workspace's features in it; per-workspace viewports".
+Commit `a9e436f` "Keep each workspace's features in it; per-workspace viewports".
 
 - Far-field features (beam pattern viewport, beam pattern on the tank,
   measurement line, far-field circle, the Far-field label setting) work

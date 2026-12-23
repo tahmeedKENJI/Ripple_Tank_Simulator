@@ -47,3 +47,20 @@ test('Send pulse works for arrays and curve arrays, and while paused it waits fo
     assert.ok(await loudness(h) > 1e-3, `${type}: no pulse after Play`);
   }
 }));
+
+test('Chirps too: Sweeps › Manual shows Send chirp, and each click sends one sweep', () => withPage(async (page, h) => {
+  await h.ev(() => { const A = RT.app; A.clearAll(); const s = RT.objects.create('point', 200, 125); A.add(s); A.select(s); A.resetWaves(); A.setRunning(true); });
+  await page.selectOption('#inspector select[data-key="wave"]', 'chirp');
+  assert.ok((await page.textContent('#inspector [data-row="pulseMode"]')).includes('Sweeps'), 'no Sweeps setting');
+  await page.selectOption('#inspector select[data-key="pulseMode"]', 'manual');
+  assert.equal(await page.isVisible('#inspector [data-row="repeat"]'), false, 'Repeat still shown');
+  assert.equal((await page.textContent('#inspector [data-action="sendPulse"]')).trim(), 'Send chirp');
+  await h.ev(() => RT.app.resetWaves());
+  await h.frames(40);
+  assert.equal(await loudness(h), 0, 'waves without a trigger');
+  await page.click('#inspector [data-action="sendPulse"]');
+  await h.frames(20);
+  assert.ok(await loudness(h) > 1e-3, 'Send chirp did nothing');
+  await h.ev(() => RT.app.advance(1500)); // sweep (0.5 s) over and gone from the 400 × 250 tank
+  assert.ok(await loudness(h) < 2e-3, 'chirp repeated');
+}));

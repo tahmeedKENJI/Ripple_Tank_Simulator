@@ -62,3 +62,30 @@ test('manual pulse settings: Repeat hidden and Send pulse shown only in manual m
   o.wave = 'sine';
   assert.deepEqual([shown('pulseMode'), shown('sendPulse')], [false, false]);
 });
+
+test('manual chirps: silent until triggered, one sweep per trigger, same sweep as automatic', () => {
+  const opts = { wave: 'chirp', freq: 10, chirpTo: 40, chirpLen: 0.8, repeat: 1 };
+  const man = RT.objects.create('point', 0, 0, { ...opts, pulseMode: 'manual' });
+  const auto = RT.objects.create('point', 0, 0, opts);
+  const energy = (src, t0, t1) => { let e = 0; for (let t = t0; t < t1; t += 1e-3) e += RT.signal(src, t) ** 2; return e; };
+  assert.equal(energy(man, 0, 4), 0, 'sound before any trigger');
+  RT.objects.trigger(man, 1.5);
+  assert.equal(energy(man, 0, 1.5), 0, 'sound before the trigger');
+  let diff = 0;
+  for (let t = 0; t < 0.8; t += 1e-3) diff = Math.max(diff, Math.abs(RT.signal(man, 1.5 + t) - RT.signal(auto, t)));
+  near(diff, 0, 1e-9, 'manual sweep differs from the automatic one');
+  assert.ok(energy(man, 1.5, 2.3) > 1, 'no sweep');
+  assert.equal(energy(man, 2.31, 6), 0, 'it repeated');
+  RT.objects.clearTriggers(man);
+});
+
+test('manual chirp settings: labelled Sweeps / Send chirp, Repeat hidden in manual mode', () => {
+  const o = RT.objects.create('point', 0, 0, { wave: 'chirp' });
+  const field = (key) => RT.objects.schema(o).find((x) => x.key === key);
+  const shown = (key) => { const f = field(key); return !!f && (!f.showIf || f.showIf(o)); };
+  assert.equal(field('pulseMode').label, 'Sweeps');
+  assert.deepEqual([shown('pulseMode'), shown('repeat'), shown('sendPulse')], [true, true, false]);
+  o.pulseMode = 'manual';
+  assert.deepEqual([shown('repeat'), shown('sendPulse')], [false, true]);
+  assert.equal(field('sendPulse').label, 'Send chirp');
+});

@@ -129,6 +129,9 @@ Obstacles get `material` `'reflective'`, `n` 1.5 and `reflect` 50.
   old), `objects.clearTriggers(src)` forgets them, `objects.triggerTimes(src)`
   lists them. Delayed array elements call `signal` with `t − delay`, which
   can be earlier than a trigger; those calls return 0 until it is reached;
+- **manual chirp**: the same triggers, one `sweep(src, t − t0, T)` each.
+  `chirp()` (automatic) is `sweep()` at `ts mod max(repeat, T)`, so a manual
+  sweep is sample for sample the automatic one;
 - **continuous**: each tone contributes `amp · sin(2πf·t + phase)` using
   absolute time (so equal-frequency sources stay coherent), all multiplied by
   a smoothstep ramp `r²(3 − 2r)` with `r = min(1, (t − start)·fmin / 2)`;
@@ -307,9 +310,11 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 { key, label, action: true, showIf? }  // button: calls app[key](o), no stored value
 ```
 
-Sources have **Pulses** (`pulseMode`: `'auto'` or `'manual'`, pulse
-waveform only). In manual mode **Repeat every** is hidden and the **Send
-pulse** action (`sendPulse`) is shown.
+Sources have **Pulses** (`pulseMode`: `'auto'` or `'manual'`), shown for the
+pulse and chirp waveforms and labelled **Sweeps** for a chirp. In manual
+mode **Repeat every** is hidden and the `sendPulse` action is shown, labelled
+**Send pulse** or **Send chirp**. The labels are computed from `o.wave` in
+`schema()`; a waveform change rebuilds the panel.
 
 Every source ends with **Far-field label** (`farLabel`, default `true` in
 `SOURCE_DEFAULTS`), a checkbox shown only while `RT.app` is in the Far-field

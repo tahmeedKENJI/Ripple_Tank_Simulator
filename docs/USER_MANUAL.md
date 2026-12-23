@@ -363,7 +363,7 @@ Every source has these settings:
 | Amplitude | 0–3 | Drive strength. 0 silences the main tone. |
 | Phase | −180° to 180° | Phase offset of the main tone. Equal-frequency sources stay in step with each other, so phase sets their relative timing. |
 | Waveform | Continuous sine / Pulse / Chirp (sweep) | See below. |
-| Pulses | Automatic (repeat) / Manual (trigger) | Pulse only. *Automatic*: a pulse every *Repeat every* seconds. *Manual*: no pulse until you click **Send pulse**. |
+| Pulses / Sweeps | Automatic (repeat) / Manual (trigger) | Pulse and chirp (called *Sweeps* for a chirp). *Automatic*: one every *Repeat every* seconds. *Manual*: nothing until you click **Send pulse** (or **Send chirp**). |
 | Sweep to | 3–100 Hz | Chirp only: the frequency at the end of the sweep. |
 | Sweep time | 0.05–5 s | Chirp only: how long one sweep takes. |
 | Repeat every | 0.1–6 s | Automatic pulses and chirps: time from the start of one pulse or sweep to the next (a chirp never repeats faster than its sweep time). |
@@ -386,7 +386,9 @@ Waveforms:
   with its own steering delay.
 - **Chirp (sweep)** sweeps the frequency steadily from *Frequency* to *Sweep
   to* over the *Sweep time*, with smooth fades at both ends, then stays quiet
-  until the next sweep. A chirp uses only the main tone: extra tones are silent
+  until the next sweep. With *Sweeps: Manual* it works like a manual pulse:
+  silent until you click **Send chirp**, then one sweep per click (clicks
+  during a sweep overlap it). A chirp uses only the main tone: extra tones are silent
   while the waveform is a chirp. The wavelength line shows the start and end
   wavelengths. On a one-sided line source or a laser, the back strip is set
   for the start frequency, so later in the sweep a little more leaks
