@@ -30,7 +30,8 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
    [code explanations](DevDocs/code_explanations/README.md)). For physics, decide
    first how it will be measured.
 3. **Build.** Small, readable changes; plain scripts; no new dependencies.
-4. **Verify.** See *Testing* below. Fix anything that fails, then check again.
+4. **Verify.** Run the test suite and add tests for the change (see
+   *Testing* below). Fix anything that fails, then check again.
 5. **Document.** Update the user manual, the matching per-file documents in
    the code explanations, the design process record and the update notes in
    the same push. If the change implements an idea from
@@ -46,6 +47,7 @@ see [instructions.md](instructions.md) and [CLAUDE.md](CLAUDE.md).
 
 A commit is stable when it is pushed and:
 
+- the whole test suite passes (`node tests/run.js`);
 - the page loads with no console errors;
 - the new or changed feature has been exercised in a browser, in both themes
   if it is visible;
@@ -68,46 +70,53 @@ also works. There is nothing to build or install.
 
 ## Testing
 
-There is no automated test suite in the repository yet. Changes so far were
-checked with throwaway scripts kept outside the repository, in three kinds:
+The automated tests live in [`tests/`](../tests/README.md). Run them all from
+the repository root with
 
-1. **Physics harnesses (Node).** Load the scripts in page order into a global
-   context, then build a tank and step the solver directly:
+```bash
+node tests/run.js
+```
 
-   ```js
-   global.window = global;
-   const fs = require('fs');
-   for (const f of ['core/constants.js', 'core/math.js', 'core/simulation.js',
-                    'ui/themes.js', 'model/objects.js'])
-     eval(fs.readFileSync('js/' + f, 'utf8'));
-   const sim = new RT.Simulation(400, 250);
-   RT.objects.setTank(400, 250);
-   const objs = [RT.objects.create('point', 100, 125, { freq: 15 })];
-   RT.objects.rasterize(sim, objs);
-   RT.objects.buildElements(sim, objs);
-   for (let i = 0; i < 1200; i++) sim.step();
-   console.log(sim.sample(200, 125));
-   ```
+or pick suites (`unit`, `physics`, `regression`, `browser`, `stress`) and
+filter with `--grep <regex>`. The Node suites need only Node 18+; the browser
+suites need Playwright with Chromium (`cd tests && npm install && npx
+playwright install chromium`). The simulator itself stays dependency-free:
+Playwright is used only by the tests.
 
-   Typical measurements: steady-state amplitude at a probe (a DFT over the last
-   second), reflection from an edge or obstacle (the probe signal minus the
-   same run in a much larger tank where no echo returns), beam widths (second
-   moment of the amplitude profile), and equivalence with a previous solver
-   version. `ui/themes.js` must be loaded, because objects take their colours
-   from the theme.
+| Suite | What it covers |
+|---|---|
+| `unit` | Model functions in Node: objects and schemas, rasterising every obstacle × material × reflectivity, curve geometry, waveforms, far-field helpers, every preset. |
+| `physics` | Measured against theory in Node: wave speed, Doppler (source and mirror), partial reflection, far-field patterns, stability. |
+| `regression` | One test per reported bug, each shown to fail before its fix. |
+| `browser` | The page from `file://` in headless Chromium: workspaces, presets, views, themes, menus, drawing tools, editing, shortcuts, ribbon, saved state and presets, the live beam pattern, the contrast audit. |
+| `stress` | Property fuzzing, crowded scenes, extreme tanks and wave speeds, bad input in every Properties box, 500 random UI actions. |
 
-2. **Browser checks (Playwright, headless Chromium).** Load the page, drive it
-   through `RT.app` and real mouse and keyboard events, listen for page errors,
-   and take screenshots to look at. For WebGL in headless Chromium, launch with
-   `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
-   Features that use `localStorage` (saved state) need the page served over
-   `http://`, not `file://`.
+What is expected of a change:
 
-3. **Contrast audit.** In the White & Red theme, walk every visible text element,
-   compute its contrast against its background and its font size, and flag
-   anything under 4.5:1 or 12 px.
+- **A bug fix** comes with a regression test that fails without the fix.
+- **A feature** comes with tests in every suite it touches. Physics is
+  measured (state the theory and tolerance in the test).
+- **Before pushing**, the whole suite passes. If a test fails, find out why;
+  do not loosen a tolerance or skip a test to get a pass.
 
-Adding these as a `tests/` folder is a sensible next step.
+Exploratory checks (one-off measurements, screenshots to look at) can still
+be done with throwaway scripts outside the repository; anything worth
+keeping becomes a test. A minimal Node harness:
+
+```js
+const { RT, scene } = require('./tests/lib/load');
+const sim = scene(400, 250, [RT.objects.create('point', 100, 125, { freq: 15 })]);
+for (let i = 0; i < 1200; i++) sim.step();
+console.log(sim.sample(200, 125));
+```
+
+Run that as a file, not with `node -e`: a top-level `const RT` in an `-e`
+script hides the global `RT` from the loaded scripts.
+
+For WebGL in headless Chromium, launch with `--use-gl=angle
+--use-angle=swiftshader --enable-unsafe-swiftshader` (`tests/lib/browser.js`
+does). `localStorage` works from `file://` in Chromium, so saved state is
+tested that way too.
 
 ## Conventions
 

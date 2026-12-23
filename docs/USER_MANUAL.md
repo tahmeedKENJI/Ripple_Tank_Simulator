@@ -197,8 +197,13 @@ the 3D view and in its waveform lane.
 
 ### Drawing curves
 
-Sources and receivers on a curve are drawn with the shape chosen under
-**Curve** in the tools panel (or in **Create › Sources › On a curve ›**):
+Sources and receivers on a curve are drawn with the shape chosen in the
+**Curve** row under *On a curve*. Sources and Detectors each have their own
+row: clicking a shape there also picks that group's tool, so the ✒ button
+under Sources is the pen for sources and the one under Detectors is the pen
+for receivers. The menus offer the same shapes under **Create › Sources › On
+a curve ›** and **Create › Detectors › On a curve ›**. The two rows share
+one shape choice.
 
 | Shape | How to draw |
 |---|---|
@@ -548,7 +553,7 @@ direction, which is how the Far-field presets show a beam.
 | Reflective | A hard wall: waves bounce off it. | Solid |
 | Opaque (absorbing) | Soaks waves up: they enter without bouncing and die out inside. Reflects only about 1–3%, and even an 8 mm wall passes nothing. | Hatched |
 | Refractive | Water of a different depth: waves slow down by the refractive index *n* and bend at its boundary. | Tinted, labelled with *n* |
-| Partly reflective | Reflects the set fraction of the wave (*Reflectivity*, 0–99% of the amplitude) at every frequency. Walls (line, parabola, open freehand) let the rest through, like a mesh or perforated barrier. Solids (box, circle, lens, filled freehand) absorb the rest. | See-through, dashed outline, labelled R = …% when selected |
+| Partly reflective | Reflects the set fraction of the wave (*Reflectivity*, 0–99% of the amplitude) at every frequency. At 0% a wall is invisible to the waves (a solid still absorbs). Walls (line, parabola, open freehand) let the rest through, like a mesh or perforated barrier. Solids (box, circle, lens, filled freehand) absorb the rest. | See-through, dashed outline, labelled R = …% when selected |
 
 Every obstacle has a **Material** menu, refractive ones a **Refr. index**
 (0.75–3; above 1 is slower, below 1 faster), and partly reflective ones a
@@ -861,8 +866,11 @@ Far-field workspace is set up to make the far field visible:
   starts inside the tank;
 - a **Beam pattern** viewport, opened automatically the first time, that
   works out the true far-field pattern even when it lies outside the tank;
-- around the selected source, a dashed circle at its Fraunhofer distance,
-  labelled "far field beyond 2D²/λ = … mm" (or "(outside the tank)").
+- a dotted rectangle just inside the absorbing edge, labelled "beam pattern
+  measured on this line": the beam pattern is worked out from the waves
+  crossing it (see *How it works* below);
+- a dashed circle where the far field starts, with a small × at its centre
+  (see *Where the far field starts* below).
 
 Choose **Workspace › Far field** to switch. The first time, it opens with
 the *Phased array* preset. Everything in the other workspaces works here too.
@@ -902,6 +910,27 @@ sources, reflectors, lenses, walls.
 
 **View › Beam pattern on the tank** shows the same pattern around the source
 in the 2D view ([section 13](#beam-pattern-on-the-tank)).
+
+The dotted rectangle and the far-field circle show in the Far-field
+workspace, and in any workspace while a beam pattern viewport or the beam
+pattern on the tank is shown. The viewport's second line is a reminder that
+its numbers come from that dotted line.
+
+### Where the far field starts
+
+The dashed circle is drawn for every kind of source:
+
+| Selection | The circle is for | Size *D* |
+|---|---|---|
+| A source (or a path carrying one) | that source alone | its aperture: a linear array's or line source's length, a laser's width, a headlight's reflector aperture, the span of a curve array's elements |
+| Nothing, or something that is not a source | the whole scene | the span of all sources **and obstacles** (a lit reflector or wall radiates too); receivers do not count |
+
+The circle's radius is 2 *D*² / λ, at the beam pattern's frequency. For a
+point source, or anything smaller than about λ, that would be smaller than
+a wave, so the circle is drawn at 2 λ instead and the label says
+"point-like". The label also says when the circle is bigger than the tank
+("outside the tank"). The beam pattern viewport still works then: it does
+not need the far field to fit.
 
 ### Far-field presets
 

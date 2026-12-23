@@ -39,7 +39,9 @@ request. No exceptions, including documentation and one-line fixes.
 4. **Open a pull request** from your branch into `main` (or into the branch
    the issue names). Link the issue in the description (`Closes #12`), say
    what changed and how you tested it, and include screenshots for visible
-   changes.
+   changes. The test suite (`node tests/run.js`, see
+   [tests/README.md](../tests/README.md)) must pass, and a bug fix must add
+   a regression test.
 5. **The owner reviews and merges.** Address review comments with new commits
    on the same branch. Do not merge your own pull request.
 
@@ -57,7 +59,7 @@ Never:
   the code and the design philosophy.
 - Keep the project dependency-free and build-free: plain HTML, CSS and
   JavaScript that runs from `file://`. Discuss any new dependency in an issue
-  first.
+  first. (Playwright, in `tests/package.json`, is used only by the tests.)
 - Every visible feature must be described in the
   [user manual](USER_MANUAL.md). Update it in the same pull request.
 - Physics changes need numbers: say what you measured (for example reflection

@@ -40,7 +40,7 @@
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.fillStyle = T.bg;
       ctx.fillRect(0, 0, this.cssW, this.cssH);
-      const top = 26; // room for the readout
+      const top = 42; // room for the two readout lines
       const cx = this.cssW / 2, cy = top + (this.cssH - top) / 2;
       const R = Math.max(20, Math.min(this.cssW / 2 - 34, (this.cssH - top) / 2 - 22));
       ctx.font = T.font;
@@ -77,8 +77,10 @@
 
       const ff = app.farfield;
       const msg = (m) => { ctx.textAlign = 'left'; this.text(m, 10, 13, T.ink, 1, 'left'); };
+      // Where the numbers come from (the dotted line is drawn in the 2D views).
+      this.text('From the field on the dotted line in the tank · 0° = right, clockwise', 10, 31, T.ink, 1, 'left');
       if (app.sim.edges !== 'absorb') { msg('The far field needs absorbing edges (Edges in the ribbon).'); return; }
-      if (!app.objects.some((o) => o.kind === 'source')) { msg('Add a source to see its beam pattern.'); return; }
+      if (!app.objects.some((o) => o.kind === 'source' || (o.type === 'path' && o.carries === 'source'))) { msg('Add a source to see its beam pattern.'); return; }
       const pat = app.beamPattern;
       if (!pat) { msg(`Collecting ${ff.freq.toFixed(1)} Hz…`); return; }
       // The pattern.

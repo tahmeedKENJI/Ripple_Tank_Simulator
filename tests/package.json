@@ -1,0 +1,17 @@
+{
+  "name": "ripple-tank-tests",
+  "private": true,
+  "description": "Test suites for the Ripple Tank Simulator. The simulator itself has no dependencies; only the browser tests need Playwright.",
+  "scripts": {
+    "test": "node run.js",
+    "unit": "node run.js unit",
+    "physics": "node run.js physics",
+    "regression": "node run.js regression",
+    "browser": "node run.js browser",
+    "stress": "node run.js stress",
+    "fast": "node run.js unit regression browser"
+  },
+  "devDependencies": {
+    "playwright": "^1.40.0"
+  }
+}

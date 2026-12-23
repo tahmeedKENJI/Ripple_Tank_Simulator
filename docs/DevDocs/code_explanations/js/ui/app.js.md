@@ -184,7 +184,8 @@ presets).
 | `beamWanted` (getter) | True when a beam viewport is open or the overlay is on. |
 | `beamFreq()` | The beam pattern's frequency: with `auto`, the selected source's (or the first source's) main frequency; else `beam.freq`. |
 | `advance(steps)` | `rebuild()`, set the far-field frequency if wanted, then `steps` × (`paths.advanceAll`, `sim.step()`, `recorder.record()`, `farfield.accumulate()` if wanted). |
-| `frame(now)` | Frame time `dt` (capped at 0.1 s); if running, `stepAcc += speed × dt / DT`, runs the whole steps (at most `MAX_STEPS_PER_FRAME`; surplus dropped so big tanks slow down rather than spiral) and refreshes the panel when a path is selected (live speed); else just rebuilds. Every 0.3 s, if wanted, recomputes `beamPattern` (keeping the last one while a new average has nothing yet). Draws the main view(s), every extra viewport and the scope, updates the clock, saves about once a second. |
+| `frame(now)` | Asks for the next frame first, then runs `frameBody(now)` inside `try`/`catch`: an error is logged to the console once (per distinct message) and kept in `lastError`, and the animation goes on. Before this, one throwing object stopped the loop for good, and the page looked frozen. The tests fail on any `lastError`. |
+| `frameBody(now)` | Frame time `dt` (capped at 0.1 s); if running, `stepAcc += speed × dt / DT`, runs the whole steps (at most `MAX_STEPS_PER_FRAME`; surplus dropped so big tanks slow down rather than spiral) and refreshes the panel when a path is selected (live speed); else just rebuilds. Every 0.3 s, if wanted, recomputes `beamPattern` (keeping the last one while a new average has nothing yet). Draws the main view(s), every extra viewport and the scope, updates the clock, saves about once a second. |
 
 ## Views, viewports and controls
 
@@ -195,7 +196,7 @@ presets).
 | `addViewport(type)` | Appends an extra viewport (`.view.extra`, at most two) with a title bar. `'2d'`: a new `RT.Render2D` with the current wave colours, bound with `bindCanvas`, and a Fit button. `'beam'`: an `RT.BeamView` with controls for Auto, the frequency and the scale, kept in step with the app every 0.5 s (`sync`). Resets the far-field average and resizes. |
 | `removeViewport(vp)` | Removes it (the pointer's view falls back to the main one if needed). |
 | `setTool(t)` | Cancels a draft if the tool changes, clears the cursor, highlights the tool's buttons, sets the cursor on every 2D view, shows the tool's hint (the curve shape's hint for curve arrays); the lens tool sets the material menu to Refractive. |
-| `setCurveShape(shape)` | Sets `curveShape`, highlights the picker, refreshes the hint. |
+| `setCurveShape(shape)` | Sets `curveShape`, highlights both curve rows, refreshes the hint. Clicking a row's shape also calls `setTool` with the row's `data-for` tool. |
 | `setRunning(r)` | Updates state and the Play button's icon, tooltip and label. |
 | `setEdges(e)`, `showEdges()` | Set the edge mode (flagging `mediumDirty`) and highlight the ribbon button. |
 | `fitTank()` | Reshape the tank to the main 2D view's aspect ratio, keeping its area. |
@@ -218,6 +219,13 @@ are read when the menu opens. The tool items are radio items that call
 `setTool`; the curve items also set `curveShape`. Shortcut texts in `key`
 match `bindKeys` (the obstacle line and circle show Shift+ in the Doppler
 workspace).
+
+`menuDefinition()` itself runs only once, when the menu bar is built. So
+anything that depends on state must be read inside an `items` (or `sub`)
+function, never in a variable at the top of `menuDefinition()`: the
+workspace test for Paths was once such a variable, which left Paths disabled
+in the Doppler workspace. `isDoppler()` is now a function called when the
+menu opens.
 
 ## Pointer input (2D views): `bindCanvas(c, view)`
 

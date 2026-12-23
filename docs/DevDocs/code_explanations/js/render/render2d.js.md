@@ -67,9 +67,13 @@ so each cell becomes a smooth patch at any zoom.
 4. Objects, clipped to the tank, sorted obstacles → paths → sources →
    receivers, via `drawObject(o, app.isSelected(o), hovered)`; then the curve
    being drawn (`drawDraft`); the draw cursor if it belongs to this view
-   (`drawCursor`); in the far-field workspace, the selected source's
-   Fraunhofer circle (`drawFarFieldDistance`); and the beam pattern overlay if
-   it is on (`drawBeamOverlay`).
+   (`drawCursor`); in the far-field workspace, or whenever a beam pattern is
+   wanted (`app.beamWanted`), the measurement contour
+   (`drawFarFieldContour`) and the far-field circle (`drawFarFieldDistance`);
+   and the beam pattern overlay if it is on (`drawBeamOverlay`). The far-field
+   marks queue their labels in `lateLabels`, which are drawn after the clip
+   is removed so a label can run over the tank's rim instead of being cut
+   off.
 5. The single selected object's pivot and handles (`drawHandles`); the
    box-select rectangle (`drawMarquee`) and lasso outline (`drawLasso`).
 6. Scale bar (50 mm).
@@ -124,12 +128,20 @@ inside the view (shifted left or down if they would run off an edge).
 
 ### Far-field overlays
 
-- `aperture(o)`: a source's aperture *D* and centre: linear array and custom
-  line source (length), laser (beam width), headlight (aperture), curve array
-  (largest distance between elements, centred on their mean); null otherwise.
-- `drawFarFieldDistance(o)`: a dashed accent circle of radius 2 *D*² / λ
-  around that centre, labelled "far field beyond 2D²/λ = … mm" (with
-  "(outside the tank)" when it is larger than the tank's diagonal).
+- `farFieldInfo()`: where the far field starts, from `RT.farFieldStart` at
+  the beam frequency (`app.beamFreq()`). With a source (or a path carrying
+  one) selected, for that source alone (`scope: 'source'`); otherwise for the
+  whole scene, obstacles included (`scope: 'scene'`). Null without sources.
+- `drawFarFieldDistance()`: a dashed accent circle of radius `R` around the
+  aperture's centre, a small × at the centre, and a label: "far field of this
+  source / the scene beyond … mm (2D²/λ, D = … mm)", or "(2λ, point-like)"
+  for small sources, plus ", outside the tank" when the circle reaches past
+  no tank corner.
+- `drawFarFieldContour()`: the rectangle the transform samples
+  (`RT.farfieldContour`), dotted accent over a halo, labelled "beam pattern
+  measured on this line" in its bottom-right corner (the scale bar is
+  bottom-left). With reflecting edges it only says that the beam pattern needs
+  absorbing edges.
 - `drawBeamOverlay(pat)`: the beam pattern (dB, 0 to −40) as a filled curve
   centred on the selected source (or the first source), 0 dB at 0.4 × the
   tank's smaller side, with dashed rings at 0 and −20 dB and a label giving

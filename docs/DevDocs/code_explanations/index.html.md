@@ -79,7 +79,7 @@ filled by `RT.icons.fill()`.
 | `.tool[data-tool]` | `app.bindToolsPanel` | One button per tool; `data-tool` is `select`, `boxsel`, `lasso`, `delete`, a draw tool (`dline`, `dcircle`, `pen`, `free`, `curvesrc`, `curverx`, `freeform`) or an object type. |
 | `.ws-tools[data-ws="doppler"]` | CSS | The Paths group, shown only in the Doppler workspace. |
 | `.tool[data-keys]` | `app.enterWorkspace` | Buttons whose shortcut differs per workspace: `data-keys="L|Shift+L|L"` (Stationary, Doppler, Far field). The title gets the right key appended on every workspace switch. |
-| `.curve-shape [data-curve]` | `app.bindToolsPanel` | Curve shape for the "on a curve" tools: `line`, `circle`, `pen`, `free` (`setCurveShape`). |
+| `.curve-shape[data-for] [data-curve]` | `app.bindToolsPanel` | Two rows, one under Sources (`data-for="curvesrc"`) and one under Detectors (`data-for="curverx"`): `line`, `circle`, `pen`, `free`. A click sets the shared shape (`setCurveShape`) and picks the row's tool. |
 | `#material` | read in `app.bindCanvas` / `createDrawn`; set by the Create menu | Material of new obstacles. |
 
 ### Stage

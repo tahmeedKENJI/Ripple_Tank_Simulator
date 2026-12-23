@@ -34,6 +34,15 @@ view or in 3D.
 Plain HTML, CSS and JavaScript with no build step: open `index.html` in a
 browser.
 
+## Tests
+
+```bash
+node tests/run.js
+```
+
+Unit, physics, regression, browser and stress suites; the browser suites
+need Playwright. See [tests/README.md](tests/README.md).
+
 ## Documentation
 
 - [User manual](docs/USER_MANUAL.md): everything the simulator can do.

@@ -185,9 +185,13 @@
       for (const o of objs) this.drawObject(o, app.isSelected(o), o === this.hover);
       if (app.draft) this.drawDraft(app.draft);
       if (app.cursor && app.cursor.view === this) this.drawCursor(app.cursor);
-      if (app.ws === 'farfield' && app.selected) this.drawFarFieldDistance(app.selected);
+      // Far-field marks are clipped to the tank; their labels are drawn after
+      // the clip so they can sit over the rim instead of being cut off.
+      this.lateLabels = [];
+      if (app.ws === 'farfield' || app.beamWanted) { this.drawFarFieldContour(); this.drawFarFieldDistance(); }
       if (app.beam.overlay && app.beamPattern) this.drawBeamOverlay(app.beamPattern);
       ctx.restore();
+      for (const a of this.lateLabels) this.label(...a);
       if (app.selected) this.drawHandles(app.selected);
       if (app.marquee) this.drawMarquee(app.marquee);
       if (app.lasso) this.drawLasso(app.lasso);
@@ -698,34 +702,27 @@
       ctx.restore();
     }
 
-    /** Aperture (mm) and centre of a source, for the far-field distance; null if it has none. */
-    aperture(o) {
-      if (o.type === 'array') return { D: o.length, c: [o.x, o.y] };
-      if (o.type === 'linesrc' && o.span !== 'full') return { D: o.length, c: [o.x, o.y] };
-      if (o.type === 'laser') return { D: o.width, c: [o.x, o.y] };
-      if (o.type === 'headlight') return { D: o.aperture, c: [o.x, o.y] };
-      if (o.type === 'curvesrc') {
-        const pts = RT.paths.elementPoints(o);
-        if (pts.length < 2) return null;
-        let D = 0, cx = 0, cy = 0;
-        for (const a of pts) { cx += a[0] / pts.length; cy += a[1] / pts.length; for (const b of pts) D = Math.max(D, Math.hypot(a[0] - b[0], a[1] - b[1])); }
-        return { D, c: [cx, cy] };
-      }
-      return null;
+    /**
+     * Far-field workspace (or whenever a beam pattern is shown): where the
+     * far field starts, as a dashed circle. With a source selected, for that
+     * source alone; otherwise for the whole scene (every source and obstacle,
+     * since lit obstacles radiate too). See RT.farFieldStart.
+     */
+    farFieldInfo() {
+      const app = this.app;
+      const sel = app.selected && (app.selected.kind === 'source' || (app.selected.type === 'path' && app.selected.carries === 'source')) ? app.selected : null;
+      const f = app.beamFreq();
+      const info = RT.farFieldStart(sel ? [sel] : app.objects, f, { W: this.W, H: this.H }, !sel);
+      if (info) { info.scope = sel ? 'source' : 'scene'; info.freq = f; }
+      return info;
     }
 
-    /**
-     * Far-field workspace: around the selected source, a dashed circle at the
-     * Fraunhofer distance 2 D² / λ, beyond which its beam pattern holds.
-     */
-    drawFarFieldDistance(o) {
-      if (o.kind !== 'source') return;
-      const ap = this.aperture(o);
-      if (!ap || !(o.freq > 0)) return;
-      const lambda = K.C_CELLS / o.freq;
-      const R = (2 * ap.D * ap.D) / lambda;
+    drawFarFieldDistance() {
+      const info = this.farFieldInfo();
+      if (!info) return;
+      const { R, c } = info;
       const ctx = this.ctx, T = TC();
-      const [cx, cy] = this.toScreen(ap.c[0], ap.c[1]);
+      const [cx, cy] = this.toScreen(c[0], c[1]);
       ctx.save();
       ctx.setLineDash([7, 6]);
       ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo;
@@ -733,11 +730,43 @@
       ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
       ctx.stroke();
       ctx.setLineDash([]);
+      // Centre of the radiating aperture.
+      ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo;
+      const cross = () => { ctx.beginPath(); ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5); ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5); ctx.stroke(); };
+      cross(); ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent; cross();
       ctx.restore();
-      const fits = R < Math.hypot(this.W, this.H);
+      // Inside the tank if the circle reaches past at least one tank corner.
+      const corners = [[0, 0], [this.W, 0], [0, this.H], [this.W, this.H]];
+      const fits = corners.some(([x, y]) => Math.hypot(x - c[0], y - c[1]) > R);
+      const who = info.scope === 'source' ? 'this source' : 'the scene';
+      const rule = info.rule === 'aperture' ? `2D²/λ, D = ${info.D.toFixed(0)} mm` : '2λ, point-like';
+      const text = `far field of ${who} beyond ${R.toFixed(0)} mm (${rule})` + (fits ? '' : ', outside the tank');
       const lx = cx + Math.min(R * this.scale, this.cssW) * Math.SQRT1_2, ly = cy - Math.min(R * this.scale, this.cssH) * Math.SQRT1_2;
-      const text = `far field beyond 2D²/λ = ${R.toFixed(0)} mm` + (fits ? '' : ' (outside the tank)');
-      this.label(text, fits ? lx + 6 : cx + 14, fits ? ly - 4 : cy + 22, T.accent);
+      this.lateLabels.push([text, fits ? lx + 6 : cx + 14, fits ? ly - 4 : cy + 22, T.accent]);
+    }
+
+    /**
+     * The contour the beam pattern is computed from (a rectangle just inside
+     * the absorbing edge): the field on it fixes the far field.
+     */
+    drawFarFieldContour() {
+      const app = this.app, ctx = this.ctx, T = TC();
+      if (app.sim.edges !== 'absorb') {
+        this.lateLabels.push(['beam pattern needs absorbing edges', this.ox + 8, this.oy + 18, T.accent]);
+        return;
+      }
+      const r = RT.farfieldContour(this.W, this.H);
+      const [x0, y0] = this.toScreen(r.x0 + 0.5, r.y0 + 0.5), [x1, y1] = this.toScreen(r.x1 + 0.5, r.y1 + 0.5);
+      ctx.save();
+      ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo; ctx.globalAlpha = 0.6;
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.globalAlpha = 1; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
+      ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.restore();
+      // Bottom-right corner of the contour (the scale bar sits bottom-left).
+      const text = 'beam pattern measured on this line';
+      ctx.font = T.font;
+      this.lateLabels.push([text, x1 - ctx.measureText(text).width - 6, y1 - 6, T.accent]);
     }
 
     /** View > Beam pattern on the tank: the far-field pattern (dB, 0 to -40) around the source. */
@@ -745,8 +774,8 @@
       const app = this.app;
       const src = (app.selected && app.selected.kind === 'source') ? app.selected : app.objects.find((o) => o.kind === 'source');
       if (!src) return;
-      const ap = this.aperture(src);
-      const c = ap ? ap.c : (src.type === 'path' ? RT.paths.pos(src) : [src.x, src.y]);
+      const ap = RT.farFieldStart([src], 1, { W: this.W, H: this.H }, false);
+      const c = ap ? ap.c : [src.x, src.y];
       const [cx, cy] = this.toScreen(c[0], c[1]);
       const R0 = 0.4 * Math.min(this.W, this.H) * this.scale;
       const ctx = this.ctx, T = TC();

@@ -646,6 +646,17 @@
     }
 
     frame(now) {
+      // Ask for the next frame first and catch errors, so one bad object or
+      // setting cannot stop the animation for good (the error is logged once
+      // and kept in lastError for the tests).
+      requestAnimationFrame(this.frame);
+      try { this.frameBody(now); } catch (err) {
+        if (!this.lastError || this.lastError.message !== err.message) console.error(err);
+        this.lastError = err;
+      }
+    }
+
+    frameBody(now) {
       // Run as many solver steps as the chosen speed calls for since the last
       // frame, so playback speed does not depend on the display's refresh rate.
       const dt = this.lastFrame === null ? 1 / 60 : Math.min(0.1, (now - this.lastFrame) / 1000);
@@ -670,7 +681,6 @@
       this.scope.draw();
       $('#clock').textContent = `t = ${this.sim.time.toFixed(2)} s`;
       if ((this.saveTimer += dt) > 1) { this.saveTimer = 0; this.save(); }
-      requestAnimationFrame(this.frame);
     }
 
     // --------------------------------------------------------------- UI
@@ -909,7 +919,11 @@
     /** Tools panel: tool buttons and the curve shape picker. */
     bindToolsPanel() {
       document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => this.setTool(b.dataset.tool)));
-      document.querySelectorAll('.curve-shape [data-curve]').forEach((b) => b.addEventListener('click', () => this.setCurveShape(b.dataset.curve)));
+      // Picking a shape also picks the tool of its group (sources or receivers on a curve).
+      document.querySelectorAll('.curve-shape [data-curve]').forEach((b) => b.addEventListener('click', () => {
+        this.setCurveShape(b.dataset.curve);
+        this.setTool(b.closest('.curve-shape').dataset.for);
+      }));
       this.setCurveShape(this.curveShape);
     }
 
@@ -1005,8 +1019,9 @@
         label: lab, checked: this.tool === t && this.curveShape === sh, radio: true,
         action: () => { this.setCurveShape(sh); this.setTool(t); },
       }));
-      const doppler = this.ws === 'doppler';
-      const obKey = (k) => (doppler && (k === 'L' || k === 'C') ? 'Shift+' + k : k);
+      // Read the workspace when a menu opens, not when the menu bar is built.
+      const isDoppler = () => this.ws === 'doppler';
+      const obKey = (k) => (isDoppler() && (k === 'L' || k === 'C') ? 'Shift+' + k : k);
       return [
         { id: 'file', label: 'File', items: () => {
           const mine = this.userPresets().filter((p) => p.ws === this.ws);
@@ -1072,7 +1087,7 @@
             tool('Line', 'line', obKey('L')), tool('Parabola', 'parabola', 'B'), tool('Box', 'box', 'X'),
             tool('Circle', 'circle', obKey('C')), tool('Lens', 'lens', 'N'), tool('Freehand', 'freeform', 'U'),
           ] },
-          { label: 'Paths', disabled: !doppler, title: doppler ? '' : 'Paths are drawn in the Doppler workspace', sub: () => [
+          { label: 'Paths', disabled: !isDoppler(), title: isDoppler() ? '' : 'Paths are drawn in the Doppler workspace', sub: () => [
             tool('Line', 'dline', 'L'), tool('Circle', 'dcircle', 'C'), tool('Pen', 'pen', 'G'), tool('Free draw', 'free', 'F'),
           ] },
         ] },

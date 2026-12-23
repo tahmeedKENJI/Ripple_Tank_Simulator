@@ -179,7 +179,7 @@ carried obstacle is drawn in).
 | reflective | `mat` 1 (the solver holds `p` at 0) |
 | opaque | `opaque = OPAQUE_DAMP` (blurred later by the solver); when moving, `absorb = OPAQUE_DAMP · (depth/3)²` instead (an unblurred ramp) |
 | refractive | `c2 = C2 / n²` |
-| partial, wall (`isThin`: line, parabola, open or outline freehand) | `pdamp = sheetSigma(R) / width` on a one-cell sheet along the centre line |
+| partial, wall (`isThin`: line, parabola, open or outline freehand) | `pdamp = sheetSigma(R) / width` on a one-cell sheet along the centre line (0 at 0 %: the sheet is plain water) |
 | partial, solid (box, circle, lens, filled freehand) | skin (depth 1): `pdamp = sheetSigma(R)`; inside: `absorb = OPAQUE_DAMP · ((depth − 1)/4)²` |
 
 ### Partly reflective material

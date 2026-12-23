@@ -561,3 +561,77 @@ evidence.
   pen's rubber band follows it, and freehand strokes start and end on the
   grid (their middle stays free, or a 10 mm grid would make them jagged).
 
+### Bug fixes after the menu-bar release
+
+Reported by the owner after the previous push; each now has a regression
+test in `tests/regression/` that was run against the old code and failed
+there.
+
+| Bug | Cause | Fix |
+|---|---|---|
+| Reflectivity 0 % froze the view until a reload | A partly reflective *wall* at 0 % has zero sheet damping, so the code took the branch meant for solids and read their depth map, which walls do not build (null). The exception escaped the frame loop, which had already skipped its `requestAnimationFrame`, so animation stopped; the save at the end of the frame never ran either, which is why a reload "fixed" it. | Choose the branch by shape (wall or solid), not by the damping value. The frame loop now asks for the next frame first and catches errors (logged once, kept in `app.lastError`), so one bad object can no longer stop the page. |
+| Create › Paths stayed disabled in the Doppler workspace | `menuDefinition()` runs once, when the menu bar is built (in the Stationary workspace). The Doppler test was a variable computed then, not when the menu opens. | Read the workspace inside the menu's `items` function (`isDoppler()`). Documented as a pitfall in the app's code explanation. |
+| No indication of where the beam pattern is measured | The contour was never drawn. | The 2D view draws it (dotted, labelled) in the Far-field workspace and whenever a beam pattern is shown, and the beam viewport says where its numbers come from. |
+| The far-field circle only showed for linear arrays | It was drawn only for a selected source with an "aperture"; point sources had none (D = 0 gave no circle), and with nothing selected nothing was drawn. | `RT.farFieldStart` (below) gives every source type a start, and the whole scene one when nothing is selected. |
+
+Measured after the fix: a partly reflective wall at 0 % reflects 0.0 % and
+passes 100.0 % (a wall that is not there); a solid at 0 % reflects 1.8 % and
+passes nothing (it still absorbs).
+
+### Where the far field starts
+
+- **Request**: the far-field boundary for every source, not only linear
+  arrays.
+- **Decision**: the textbook conditions for the far field are *r* > 2 *D*² / λ,
+  *r* ≫ *D* and *r* ≫ λ. For a point-like source the first gives a circle
+  smaller than a wave, so the circle is drawn at
+  `R = max(2 D² / λ, 2 λ)`, and the label names the rule that set it.
+  *D* is the widest span of the radiating parts: a source's aperture (array
+  or line length, laser width, headlight aperture, curve-array elements).
+  With nothing selected the scene's *D* also counts every obstacle, since
+  a lit reflector radiates as part of the system (the *Parabolic dish*
+  preset's aperture is its reflector, not its feed). Receivers do not
+  count. A full-span line source counts as the tank's diagonal: a plane wave
+  has no far field in the tank.
+- **Alternatives**: one circle per source at once (cluttered with arrays of
+  many elements); only the selected source (the old behaviour, and the
+  reported bug).
+
+### The curve rows: a pen for sources
+
+- **Request**: a pen tool for drawing sources.
+- **Finding**: sources on a curve could already be drawn with the pen, but the
+  only curve-shape picker sat under Detectors, so it read as a receivers-only
+  setting.
+- **Decision**: one curve row under each group (Sources and Detectors).
+  Clicking a shape also picks that group's tool, so the pen for sources is a
+  single click. Both rows share one shape choice, which keeps the menus and
+  the saved state unchanged.
+
+### An automated test suite
+
+- **Request**: tests, stress tests and regression tests in a `tests/`
+  directory, so that bugs like the ones above are caught before they ship.
+- **Decision**: a small runner (`tests/run.js`) with no test framework
+  dependency, and five suites: unit (Node), physics (Node, measured against
+  theory), regression (one per reported bug), browser (Playwright, page
+  opened from `file://`), stress (fuzzing, crowded scenes, extreme settings,
+  random UI actions). Every browser test fails on any page error, console
+  error or error caught by the frame loop. Only the browser tests need
+  Playwright; the simulator stays dependency-free.
+- **What the stress tests aim at**: the reported freeze came from a property
+  value at the edge of its range, so every numeric property of every object
+  type is run at its minimum, maximum, 0 and mid-range; every select option
+  is tried; 400 random objects with random settings are built and run; and
+  in the page every Properties number box gets 0, −1, 10⁹, empty, text and
+  other junk.
+- **Writing the tests found three test mistakes, and no new app bugs.** A
+  pen drawing built with the wrong anchor format. A steered line array
+  checked for a single lobe, though it has a mirror lobe (θ and 180° − θ)
+  of equal strength. A far-field pattern read before any wave had reached
+  the contour (returning nothing is correct there; the test now checks that
+  too). The contrast audit treats icon glyphs (tool icons, object-list
+  markers) as graphics with a 3:1 minimum, as before; text keeps 4.5:1.
+- **Timing** (this container): unit ~10 s, physics ~3.5 min, regression
+  ~25 s, browser ~4 min, stress ~4 min.
+

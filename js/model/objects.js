@@ -528,7 +528,7 @@
         if (moving) out.absorb[k] = K.OPAQUE_DAMP * ramp(depth[j] / 3);
         else out.opaque[k] = K.OPAQUE_DAMP;
       } else if (material === 'partial') {
-        if (thinPd) out.pdamp[k] = thinPd / widths[k];
+        if (sheet) out.pdamp[k] = thinPd / widths[k]; // 0 % reflectivity: plain water
         else if (depth[j] === 1) out.pdamp[k] = sheetSigma(R);
         else out.absorb[k] = K.OPAQUE_DAMP * ramp((depth[j] - 1) / 4);
       }

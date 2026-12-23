@@ -81,16 +81,23 @@
       <button class="tool" data-tool="headlight" title="Point source in a parabolic reflector (H)"><i class="ic src">◖</i> Parabolic headlight</button>
       <button class="tool" data-tool="laser" title="Laser: a narrow Gaussian beam, collimated or focused (K)"><i class="ic src">▶</i> Laser</button>
       <button class="tool" data-tool="curvesrc" title="Point sources spread along a curve you draw (I)"><i class="ic src">⁘</i> On a curve</button>
+      <div class="curve-shape" data-for="curvesrc" role="group" aria-label="Curve shape for sources on a curve">
+        <span class="muted small">Curve</span>
+        <button data-curve="line" title="Straight: drag from start to end">╱</button>
+        <button data-curve="circle" title="Circle: drag from the centre">◯</button>
+        <button data-curve="pen" title="Pen: click points, drag to bend, double-click or Enter to finish">✒</button>
+        <button data-curve="free" title="Free draw">✎</button>
+      </div>
 
       <h3>Detectors</h3>
       <button class="tool" data-tool="receiver" title="Receiver probe (R)"><i class="ic rcv">⊕</i> Receiver</button>
       <button class="tool" data-tool="rxarray" title="Line of receivers; the scope shows every element (Y)"><i class="ic rcv">⋯</i> Receiver array</button>
       <button class="tool" data-tool="curverx" title="Receivers spread along a curve you draw (T)"><i class="ic rcv">⁘</i> On a curve</button>
-      <div class="curve-shape" role="group" aria-label="Curve shape for sources and receivers on a curve">
+      <div class="curve-shape" data-for="curverx" role="group" aria-label="Curve shape for receivers on a curve">
         <span class="muted small">Curve</span>
         <button data-curve="line" title="Straight: drag from start to end">╱</button>
         <button data-curve="circle" title="Circle: drag from the centre">◯</button>
-        <button data-curve="pen" title="Pen: click points, drag to curve">✒</button>
+        <button data-curve="pen" title="Pen: click points, drag to bend, double-click or Enter to finish">✒</button>
         <button data-curve="free" title="Free draw">✎</button>
       </div>
 

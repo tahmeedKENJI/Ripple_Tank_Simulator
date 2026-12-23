@@ -39,8 +39,13 @@ follow [instructions.md](instructions.md).
 3. **Implement** in small, readable changes. No new dependencies or build
    steps without the owner's agreement.
 4. **Verify** before pushing:
+   - Run the whole suite: `node tests/run.js` (see
+     [tests/README.md](../tests/README.md)). Every bug fix gets a regression
+     test that fails without the fix; every feature gets tests in the suites
+     it touches. Never loosen a tolerance or skip a test to get a pass.
    - Physics: measure it in a Node harness (load the scripts in order, run
-     the solver, compare with theory or a reference run). Report numbers.
+     the solver, compare with theory or a reference run). Report numbers,
+     and keep the measurement as a test in `tests/physics/`.
    - Interface: drive the page in a headless browser (Playwright), exercise the
      new feature, check there are no page errors, and look at screenshots in
      both themes.
@@ -66,8 +71,9 @@ follow [instructions.md](instructions.md).
 
 ## Housekeeping
 
-- Keep scratch files, test scripts and screenshots outside the repository
-  unless the owner asks for them to be committed. Check `git status` before
+- Tests that guard behaviour belong in `tests/`. Keep scratch files,
+  one-off scripts and screenshots outside the repository unless the owner
+  asks for them to be committed. Check `git status` before
   every commit so that nothing stray goes in.
 - Commit messages: a short title line, then what changed and why. End with
   the attribution lines the session provides.

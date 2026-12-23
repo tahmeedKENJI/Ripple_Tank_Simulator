@@ -29,7 +29,7 @@ inside an extra viewport.
 |---|---|
 | `resize()` | Matches the canvas to its parent (`.vp-body`). |
 | `radius(v)` | Plot radius (0–1) of a linear magnitude in the current scale. |
-| `draw()` | Background, rings and spokes every 30°, angle labels, ring labels along the −60° spoke; then, when there is a pattern, the filled curve, a dashed line to the peak, and a readout line (frequency, peak direction, −3 dB width, "settling…" while `farfield.settled()` is false). Without absorbing edges, sources or data it shows a one-line message instead. |
+| `draw()` | Background, rings and spokes every 30°, angle labels, ring labels along the −60° spoke; then, when there is a pattern, the filled curve, a dashed line to the peak, and a readout line (frequency, peak direction, −3 dB width, "settling…" while `farfield.settled()` is false). A second line, always shown, says where the numbers come from ("From the field on the dotted line in the tank · 0° = right, clockwise"); the plot starts 42 px down to leave room for both. Without absorbing edges, sources (a path carrying a source counts) or data the first line shows a message instead. |
 | `text(s, x, y, color, alpha, align)` | Haloed label, like the 2D view's. |
 
 The plot uses tank directions: 0° to the right, 90° down, −90° up, matching

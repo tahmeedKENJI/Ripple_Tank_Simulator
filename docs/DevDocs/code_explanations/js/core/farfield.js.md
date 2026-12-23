@@ -20,6 +20,8 @@ simulation after every step and asks it for a pattern a few times a second.
 |---|---|
 | `RT.FarField` | Class: accumulates the contour phasors and computes patterns. |
 | `RT.farfieldLobe(pat)` | Main-lobe summary of a pattern: `{ peak, width }` in degrees. |
+| `RT.farFieldStart(objects, freq, tank, withObstacles = true)` | Where the far field starts: `{ D, R, c, rule }`, or null without a source. |
+| `RT.farfieldContour(W, H)` | The contour rectangle `{ x0, y0, x1, y1 }` in cells, for drawing it (the same one `setup` samples). |
 
 ## The method
 
@@ -75,6 +77,31 @@ Angles follow the tank: 0 = +x (right), positive turns clockwise on screen
 | `periods` (getter) | Periods averaged so far. |
 | `settled(sim)` | True once the average has run for the time a wave takes to cross the tank diagonal plus 4 periods. |
 | `pattern(n = 360)` | Linear magnitudes for n equally spaced directions, normalised to 1; null if not valid or nothing collected yet. |
+
+## `farFieldStart(objects, freq, tank, withObstacles)`
+
+The far-field marks in the 2D view use this. Each object becomes radiating
+circles `[x, y, r]`:
+
+| Object | Circles |
+|---|---|
+| Point source, path carrying a source | one point (r = 0) |
+| Linear array, custom line source | its length / 2 |
+| Full-span line source | half the tank diagonal (a plane wave has no far field in the tank) |
+| Laser | width / 2 |
+| Headlight | aperture / 2 |
+| Curve array | one point per element (`paths.elementPoints`) |
+| Obstacle, path carrying an obstacle (only `withObstacles`) | its bounding circle (`objects.boundRadius`) |
+| Receivers | none |
+
+*D* is the widest span over all pairs (`|ci − cj| + ri + rj`, or one
+circle's diameter), and `c` the middle of that span. Then
+`R = max(2 D² / λ, 2 λ)` with λ = `C_CELLS / freq`; `rule` says which term
+won (`'aperture'` or `'wavelength'`). The 2 λ floor keeps point-like sources
+from getting a circle smaller than a wave: the far field also needs
+*r* ≫ λ, not only *r* > 2 *D*² / λ.
+
+Returns null when there is no source or `freq` is not positive.
 
 ## `farfieldLobe(pat)`
 

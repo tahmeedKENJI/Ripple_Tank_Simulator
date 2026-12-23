@@ -171,7 +171,9 @@ restarts the far-field average.
 
 ## One frame
 
-1. `requestAnimationFrame` calls `app.frame(now)`.
+1. `requestAnimationFrame` calls `app.frame(now)`, which asks for the next
+   frame straight away and runs the rest inside `try`/`catch`, so an error
+   is logged (and kept in `app.lastError`) without stopping the animation.
 2. If running, the speed accumulator decides how many solver steps are due
    (`speed × frame time / DT`, capped at 20).
 3. `advance(n)` rebuilds dirty media or emitters, then n times: moves every
@@ -183,6 +185,14 @@ restarts the far-field average.
 5. The visible views draw: the main `render2d.draw()` and/or
    `render3d.draw()`, every extra viewport, then `scope.draw()`.
 6. The clock updates; about once a second the state is saved.
+
+## Tests
+
+The repository's `tests/` folder holds the automated checks (unit, physics,
+regression, browser and stress suites; `node tests/run.js`). See
+[tests/README.md](../../../tests/README.md). Node tests load the non-DOM
+scripts in page order (`tests/lib/load.js`); browser tests drive the page
+from `file://` through `RT.app` and real mouse and keyboard events.
 
 ## Where to look for…
 

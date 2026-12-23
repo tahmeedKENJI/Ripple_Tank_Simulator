@@ -9,9 +9,45 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Bug fixes, far-field markings, pen for sources, test suite (`development_claude`)
+
+Commit "Fix the reflectivity-0 freeze and the Paths menu; far-field markings;
+pen row for sources; automated test suite".
+
+- **Fixed**: setting a partly reflective obstacle's reflectivity to 0 % froze
+  the view until a reload. The animation loop now also survives any error
+  instead of stopping.
+- **Fixed**: Create › Paths stayed disabled in the Doppler workspace.
+- **Far field**: the 2D view shows the dotted line the beam pattern is
+  measured on, and the far-field circle for every source type (2 *D*² / λ,
+  or 2 λ for point-like sources), for the selected source or, with nothing
+  selected, for the whole scene including obstacles. The beam viewport says
+  where its numbers come from. Labels are no longer cut off at the tank's
+  rim.
+- **Pen for sources**: a Curve row under Sources › On a curve (as under
+  Detectors); clicking a shape also picks the tool.
+- **Tests**: a new `tests/` folder with unit, physics, regression, browser
+  and stress suites and a runner (`node tests/run.js`); see
+  [tests/README.md](../../tests/README.md). The development docs,
+  CLAUDE.md and the contributor instructions now require the suite to pass
+  and a regression test for every bug fix.
+- Docs: user manual (curve rows, far-field markings, "Where the far field
+  starts", 0 % reflectivity); code explanations for `farfield.js`,
+  `render2d.js`, `beam.js`, `objects.js`, `app.js`, `index.html` and the
+  overview; design process.
+- Verified: the whole suite, 123 tests, passes (about 13 minutes here). The
+  six regression tests for this round's reports were run against the
+  previous code and all failed there. Measured: partly reflective wall at
+  0/25/50/90 % reflects 0.0/25.2/50.2/90.1 % and passes the rest; solid at
+  0 % reflects 1.8 % and passes nothing; moving source 33.28/14.27 Hz
+  (theory 33.33/14.29); moving mirror 22.56 Hz (22.50); arrays steered
+  0/30/−45° within 1° and their widths within 0.4°; f × λ within 0.4% at
+  150, 300 and 1000 mm/s; lowest text contrast 4.54:1 (Custom) to 10.27:1
+  (High contrast).
+
 ### 2026-12-23: Menus, ribbon, Far-field workspace, curve arrays, new obstacles (`development_claude`)
 
-Commit "Menu bar and ribbon, Far-field workspace with beam patterns, curve
+Commit `cf5e066` "Menu bar and ribbon, Far-field workspace with beam patterns, curve
 arrays, chirps, partly reflective, freehand and moving obstacles".
 
 - **Interface**: a menu bar (File, Edit, View, Create, Workspace,

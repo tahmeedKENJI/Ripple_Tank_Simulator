@@ -34,8 +34,7 @@
     /** Build the contour for this tank: a rectangle 4 cells inside the absorbing layer. */
     setup(sim) {
       const { W, H } = sim;
-      const m = K.SPONGE + 4;
-      const x0 = m, x1 = W - 1 - m, y0 = m, y1 = H - 1 - m;
+      const { x0, y0, x1, y1 } = contourRect(W, H);
       this.valid = sim.edges === 'absorb' && x1 - x0 > 10 && y1 - y0 > 10;
       this.key = `${W}x${H}:${sim.edges}`;
       this.W = W;
@@ -166,6 +165,73 @@
     return { peak: peakDeg, width: walk(1) + walk(-1) };
   }
 
+  /**
+   * Where the far field starts. The radiating parts are circles [x, y, r]:
+   * sources by their aperture (a point source has none), and, with
+   * `withObstacles`, every obstacle by its bounding circle, since a lit
+   * obstacle radiates too. D is the size of the smallest segment-aligned
+   * span that holds them all, and the far field starts at
+   *   R = max(2 D^2 / lambda, 2 lambda)
+   * (the Fraunhofer distance, or a couple of wavelengths for a point-like
+   * source). Returns { D, R, c: [x, y], rule: 'aperture' | 'wavelength' },
+   * or null when there is no source.
+   */
+  function parts(o, tank) {
+    const P = RT.paths, O = RT.objects;
+    if (o.type === 'path') {
+      if (!o.carries || o.carries === 'none') return [];
+      const [x, y] = P.pos(o);
+      if (o.carries === 'obstacle') {
+        const ob = P.carriedObstacle(o);
+        return [{ src: false, c: [x, y, O.boundRadius(ob)] }];
+      }
+      return o.carries === 'receiver' ? [] : [{ src: true, c: [x, y, 0] }];
+    }
+    if (o.kind === 'source') {
+      switch (o.type) {
+        case 'array': return [{ src: true, c: [o.x, o.y, o.length / 2] }];
+        case 'linesrc': return [{ src: true, c: [o.x, o.y, o.span === 'full' ? Math.hypot(tank.W, tank.H) / 2 : o.length / 2] }];
+        case 'laser': return [{ src: true, c: [o.x, o.y, o.width / 2] }];
+        case 'headlight': return [{ src: true, c: [o.x, o.y, o.aperture / 2] }];
+        case 'curvesrc': return P.elementPoints(o).map((q) => ({ src: true, c: [q[0], q[1], 0] }));
+        default: return [{ src: true, c: [o.x, o.y, 0] }];
+      }
+    }
+    if (o.kind === 'obstacle') return [{ src: false, c: [o.x, o.y, O.boundRadius(o)] }];
+    return [];
+  }
+
+  function farFieldStart(objects, freq, tank, withObstacles = true) {
+    const all = objects.flatMap((o) => parts(o, tank));
+    if (!all.some((p) => p.src) || !(freq > 0)) return null;
+    const cs = all.filter((p) => p.src || withObstacles).map((p) => p.c);
+    // Widest pair (a single circle spans its own diameter).
+    let D = 0, c = [cs[0][0], cs[0][1]];
+    for (let i = 0; i < cs.length; i++) {
+      const a = cs[i];
+      if (2 * a[2] > D) { D = 2 * a[2]; c = [a[0], a[1]]; }
+      for (let j = i + 1; j < cs.length; j++) {
+        const b = cs[j], d = Math.hypot(b[0] - a[0], b[1] - a[1]), span = d + a[2] + b[2];
+        if (span > D) {
+          D = span;
+          const ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d, s = (b[2] - a[2]) / 2;
+          c = [(a[0] + b[0]) / 2 + ux * s, (a[1] + b[1]) / 2 + uy * s];
+        }
+      }
+    }
+    const lambda = K.C_CELLS / freq;
+    const fr = (2 * D * D) / lambda;
+    return fr >= 2 * lambda ? { D, R: fr, c, rule: 'aperture' } : { D, R: 2 * lambda, c, rule: 'wavelength' };
+  }
+
+  /** The contour the far field is computed from, as a rectangle in cells, for drawing. */
+  function contourRect(W, H) {
+    const m = K.SPONGE + 4;
+    return { x0: m, y0: m, x1: W - 1 - m, y1: H - 1 - m };
+  }
+
   RT.FarField = FarField;
   RT.farfieldLobe = lobe;
+  RT.farFieldStart = farFieldStart;
+  RT.farfieldContour = contourRect;
 })();
