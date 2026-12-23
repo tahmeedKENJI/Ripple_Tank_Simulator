@@ -69,8 +69,9 @@ so each cell becomes a smooth patch at any zoom.
    being drawn (`drawDraft`); the draw cursor if it belongs to this view
    (`drawCursor`); in the far-field workspace, or whenever a beam pattern is
    wanted (`app.beamWanted`), the measurement contour
-   (`drawFarFieldContour`) and the far-field circle (`drawFarFieldDistance`);
-   and the beam pattern overlay if it is on (`drawBeamOverlay`). The far-field
+   and the far-field circle (`drawFarFieldDistance`); and the beam pattern
+   overlay if it is on (`drawBeamOverlay`). The measurement contour
+   (`drawFarFieldContour`) is drawn just after the clip is removed. The far-field
    marks queue their labels in `lateLabels`, which are drawn after the clip
    is removed so a label can run over the tank's rim instead of being cut
    off.
@@ -137,11 +138,16 @@ inside the view (shifted left or down if they would run off an edge).
   source / the scene beyond … mm (2D²/λ, D = … mm)", or "(2λ, point-like)"
   for small sources, plus ", outside the tank" when the circle reaches past
   no tank corner.
-- `drawFarFieldContour()`: the rectangle the transform samples
-  (`RT.farfieldContour`), dotted accent over a halo, labelled "beam pattern
-  measured on this line" in its bottom-right corner (the scale bar is
-  bottom-left). With reflecting edges it only says that the beam pattern needs
-  absorbing edges.
+- `farFieldContourRect()`: the contour's screen rectangle, for the tank's
+  size or, while a tank edge is being dragged, the preview size
+  (`app.tankDrag`).
+- `drawFarFieldContour()`: that rectangle (the one the transform samples,
+  `RT.farfieldContour`), dotted accent over a halo. It is drawn after the
+  tank clip, because during an outward drag it reaches past the current rim.
+  In the Far-field workspace only, it is labelled "beam pattern measured on
+  this line" in its bottom-right corner (the scale bar is bottom-left), and
+  with reflecting edges it says instead that the beam pattern needs
+  absorbing edges. In other workspaces only the line is drawn.
 - `drawBeamOverlay(pat)`: the beam pattern (dB, 0 to −40) as a filled curve
   centred on the selected source (or the first source), 0 dB at 0.4 × the
   tank's smaller side, with dashed rings at 0 and −20 dB and a label giving

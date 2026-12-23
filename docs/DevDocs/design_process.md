@@ -635,3 +635,16 @@ passes nothing (it still absorbs).
 - **Timing** (this container): unit ~10 s, physics ~3.5 min, regression
   ~25 s, browser ~4 min, stress ~4 min.
 
+### The contour while resizing, and its label
+
+- **Report**: expanding the tank did not move the "beam pattern measured
+  here" line.
+- **Finding**: after a resize (size boxes, or releasing a dragged edge) the
+  line and the sampled contour both moved with the tank. But while an edge
+  was being dragged, the dashed preview grew and the line stayed at the old
+  size until release, and it was clipped to the old rim.
+- **Decision**: the line is sized from the drag preview while dragging, and
+  drawn outside the tank clip. Its words appear only in the Far-field
+  workspace, at the owner's request; in other workspaces a beam pattern view
+  still shows the bare line.
+

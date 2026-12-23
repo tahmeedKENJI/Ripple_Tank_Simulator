@@ -9,9 +9,25 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Beam-pattern contour follows tank resizing (`development_claude`)
+
+Commit "Beam-pattern contour follows the tank while it is resized; its label
+only in the Far-field workspace".
+
+- The dotted "beam pattern measured on this line" rectangle now follows the
+  tank live while a tank edge is dragged (before, it waited for the release
+  and was clipped to the old rim).
+- Its writing (and the "needs absorbing edges" note) appears only in the
+  Far-field workspace; elsewhere a beam pattern view shows the bare line.
+- Docs: user manual, `render2d.js` explanation, design process.
+- Verified: two new regression tests (the label one fails on the previous
+  code; the drag one needs the new contour helper, and a spy on the old code
+  showed the contour 321 px wide while the preview was 529 px); regression
+  and browser suites pass (46 tests).
+
 ### 2026-12-23: Bug fixes, far-field markings, pen for sources, test suite (`development_claude`)
 
-Commit "Fix the reflectivity-0 freeze and the Paths menu; far-field markings;
+Commit `d7297d2` "Fix the reflectivity-0 freeze and the Paths menu; far-field markings;
 pen row for sources; automated test suite".
 
 - **Fixed**: setting a partly reflective obstacle's reflectivity to 0 % froze

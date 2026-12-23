@@ -188,9 +188,13 @@
       // Far-field marks are clipped to the tank; their labels are drawn after
       // the clip so they can sit over the rim instead of being cut off.
       this.lateLabels = [];
-      if (app.ws === 'farfield' || app.beamWanted) { this.drawFarFieldContour(); this.drawFarFieldDistance(); }
+      const farMarks = app.ws === 'farfield' || app.beamWanted;
+      if (farMarks) this.drawFarFieldDistance();
       if (app.beam.overlay && app.beamPattern) this.drawBeamOverlay(app.beamPattern);
       ctx.restore();
+      // The contour is drawn unclipped: while a tank edge is dragged it
+      // follows the preview, which can reach past the current rim.
+      if (farMarks) this.drawFarFieldContour();
       for (const a of this.lateLabels) this.label(...a);
       if (app.selected) this.drawHandles(app.selected);
       if (app.marquee) this.drawMarquee(app.marquee);
@@ -749,20 +753,31 @@
      * The contour the beam pattern is computed from (a rectangle just inside
      * the absorbing edge): the field on it fixes the far field.
      */
+    /** Screen rectangle of the contour, for the tank as it is or as it is being resized. */
+    farFieldContourRect() {
+      const t = this.app.tankDrag || { W: this.W, H: this.H };
+      const r = RT.farfieldContour(t.W, t.H);
+      const [x0, y0] = this.toScreen(r.x0 + 0.5, r.y0 + 0.5), [x1, y1] = this.toScreen(r.x1 + 0.5, r.y1 + 0.5);
+      return { x0, y0, x1, y1 };
+    }
+
     drawFarFieldContour() {
       const app = this.app, ctx = this.ctx, T = TC();
+      // The writing is for the Far-field workspace only; elsewhere (a beam
+      // pattern shown in another workspace) just the line is drawn.
+      const words = app.ws === 'farfield';
       if (app.sim.edges !== 'absorb') {
-        this.lateLabels.push(['beam pattern needs absorbing edges', this.ox + 8, this.oy + 18, T.accent]);
+        if (words) this.lateLabels.push(['beam pattern needs absorbing edges', this.ox + 8, this.oy + 18, T.accent]);
         return;
       }
-      const r = RT.farfieldContour(this.W, this.H);
-      const [x0, y0] = this.toScreen(r.x0 + 0.5, r.y0 + 0.5), [x1, y1] = this.toScreen(r.x1 + 0.5, r.y1 + 0.5);
+      const { x0, y0, x1, y1 } = this.farFieldContourRect();
       ctx.save();
       ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo; ctx.globalAlpha = 0.6;
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.globalAlpha = 1; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.restore();
+      if (!words) return;
       // Bottom-right corner of the contour (the scale bar sits bottom-left).
       const text = 'beam pattern measured on this line';
       ctx.font = T.font;

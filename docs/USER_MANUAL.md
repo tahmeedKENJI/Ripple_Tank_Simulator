@@ -913,8 +913,12 @@ in the 2D view ([section 13](#beam-pattern-on-the-tank)).
 
 The dotted rectangle and the far-field circle show in the Far-field
 workspace, and in any workspace while a beam pattern viewport or the beam
-pattern on the tank is shown. The viewport's second line is a reminder that
-its numbers come from that dotted line.
+pattern on the tank is shown. The rectangle's label ("beam pattern measured
+on this line") is written only in the Far-field workspace; elsewhere just
+the line is drawn. The rectangle always sits just inside the absorbing edge,
+so it follows the tank when you resize it, live while you drag a tank edge.
+The viewport's second line is a reminder that its numbers come from that
+dotted line.
 
 ### Where the far field starts
 
