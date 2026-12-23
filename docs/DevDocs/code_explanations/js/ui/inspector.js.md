@@ -20,8 +20,9 @@ here.
 | `esc(s)` | HTML-escapes text (names are user-editable). |
 | `getVal(o, key)` | A field's value; `angleDeg` is derived from `o.angle`, rounded to 0.1°. |
 | `fmt(v, step)` | Formats a number to the field's step precision (0, 1 or 2 decimals). |
-| `lambdaText(o)` | "λ ≈ 20.0 / 15.0 mm in open water" for every tone (`C_CELLS / f`, so it follows the wave speed). |
-| `resolutionWarning(o)` | Empty, or a warning when the shortest tone's wavelength is under `MIN_CELLS_PER_WAVE` (6) cells: it travels too slowly and unevenly, and (at 3.2 mm or less) barely leaves the source. Suggests a lower frequency or a higher wave speed. |
+| `lambdaText(o)` | "λ ≈ 20.0 / 15.0 mm in open water" for every tone (`C_CELLS / f`, so it follows the wave speed); for a chirp, "λ ≈ start → end mm … (sweep)". |
+| `freqsOf(o)` | The frequencies a source sends: its tones, or a chirp's start and end. |
+| `resolutionWarning(o)` | Empty, or a warning when the shortest wavelength of `freqsOf(o)` is under `MIN_CELLS_PER_WAVE` (6) cells: it travels too slowly and unevenly, and (at 3.2 mm or less) barely leaves the source. Suggests a lower frequency or a higher wave speed. |
 | `KIND_ICON` | Icons for the object list. |
 
 ## Methods
@@ -60,7 +61,7 @@ headings, one row per extra tone (number boxes for frequency 3–`FREQ_MAX`
 (100) Hz, amplitude 0–3, phase ±180°, and a × button), and a note. Adding a
 tone picks 5 Hz above the highest tone so far (or 3 Hz below the lowest if
 that passes `FREQ_MAX`) with the main amplitude. Boxes apply valid values as you type and clamp
-on change.
+on change. With the Chirp waveform the note says that extra tones are silent.
 
 ### `refresh()`
 
@@ -73,8 +74,9 @@ rotations, and every frame while a path is selected.
 ### `buildList()`
 
 Renders `#objlist`: icon (in the object's colour, material swatch, or the
-theme's path colour), name, type or material ("Path", "Path · Tx", "Path · Rx"
-for paths), and a × button. Clicking a row selects; Shift+click toggles it in
+theme's path colour), name, type or material ("Path", "Path · Tx", "Path · Rx",
+"Path · obstacle" for paths, checked before the material; a material's
+`short` label if it has one, else its first word), and a × button. Clicking a row selects; Shift+click toggles it in
 the selection; clicking × deletes. Every selected row is highlighted.
 
 ## How a value flows

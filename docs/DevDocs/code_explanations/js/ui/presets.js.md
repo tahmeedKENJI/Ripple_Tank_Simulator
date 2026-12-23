@@ -16,11 +16,12 @@ recipe that returns fresh object records.
 | `label` | Text in the menu. |
 | `tank` | Optional `[W, H]` in mm; the app resizes the tank to it first. Without it the size is kept. |
 | `build(W, H)` | Returns an array of new records (made with `RT.objects.create`), laid out for the tank size. |
-| `ws` | Optional workspace: `'doppler'` lists the preset in the Doppler Zone's menu; default `'tank'`. |
+| `ws` | Optional workspace: `'doppler'` or `'farfield'` lists the preset in that workspace's menu; default `'tank'` (Stationary). |
 
 `app.loadPreset(key)` clears the active workspace's tank (resetting the name
 counters), resizes, adds the records, deselects and resets the waves.
-`app.fillPresets()` lists the active workspace's presets, in object-key order.
+`app.workspacePresets()` lists the active workspace's presets, in object-key
+order, for **File › Load preset**.
 
 ## The presets
 
@@ -53,7 +54,26 @@ point on its path.
 | `doppler-observer` | Moving receiver | 600 × 320 | Stationary 20 Hz point source; a receiver oscillating along a 300 mm line at 150 mm/s. |
 | `doppler-accel` | Accelerating source | 600 × 320 | 440 mm line path; 18 Hz source starting at 20 mm/s, accelerating at 150 mm/s². |
 | `doppler-slit` | Moving source behind a slit | 600 × 320 | A reflective wall at x = 300 (two line segments) with a 16 mm slit at mid-height; a 220 mm vertical path at x = 150 carrying a 15 Hz source at Mach 0.4, oscillating; R1 at x = 530 beyond the wall. |
+| `doppler-mirror` | Moving mirror | 600 × 320 | A still 15 Hz point source at x = 70; a 240 mm path carrying a reflective line (220 × 4 mm, across the path) at Mach 0.2, oscillating; R1 near the source. |
 | `doppler-empty` | Empty tank (keep size) | kept | Nothing. |
+
+Far-field presets (`ws: 'farfield'`). They give wavelengths, not
+frequencies: `F(λ)` is the frequency (to 0.5 Hz) of a λ mm wave at the
+current wave speed, and `LAM` = 12 mm. Helpers: `lineArray(cx, cy, N, d,
+opts)` makes N sources on a vertical straight curve centred on (cx, cy),
+spacing d; `ringRx(cx, cy, r, N = 36)` a ring of receivers (circle curve, pivot
+at its start on the right) in image mode.
+
+| Key | Label | Tank | Contents |
+|---|---|---|---|
+| `ff-array` | Phased array (8 sources, λ/2 apart) | 900 × 700 | `lineArray(450, 350, 8, 6)`; a ring of 36 receivers, r = 300. |
+| `ff-steer` | Phased array steered to 30° | 900 × 700 | The same, phasing `steer`, 30°. |
+| `ff-two` | Two sources 2λ apart (grating lobes) | 900 × 700 | `lineArray(450, 350, 2, 24)`; the ring. |
+| `ff-ring` | Ring of 16 sources, steered to 0° | 900 × 700 | A circle curve array, r = 24 mm, 16 sources, steered to 0°. |
+| `ff-dish` | Parabolic dish (4λ aperture) | 900 × 700 | Headlight (focal 14, aperture 48) at (330, 350); a ring, r = 290. |
+| `ff-chirp` | Chirped array (12 → 8 mm) | 900 × 700 | The 8-source array with a chirp from F(12) to F(8) over 0.5 s, repeating every 0.8 s; the ring. |
+| `ff-multipath` | Multipath: array above a partly reflective wall | 900 × 700 | The array 60 mm above centre; a 700 mm partly reflective line (50%) 60 mm below; a ring, r = 220, around the array. |
+| `ff-empty` | Empty tank (keep size) | kept | Nothing. |
 
 The helper `C(...)` is shorthand for `RT.objects.create`. Options such as
 `angleDeg`, `material`, `tones` and type parameters are passed straight
@@ -63,5 +83,6 @@ through.
 
 1. Add an entry; give it a `tank` size if the layout depends on it.
 2. Lay objects out relative to `W` and `H` where it makes sense.
-3. Check it in both themes and let it run long enough to see the effect.
+3. Check it in the themes and let it run long enough to see the effect (in
+   the far-field workspace, until the beam pattern has settled).
 4. List it in the user manual.

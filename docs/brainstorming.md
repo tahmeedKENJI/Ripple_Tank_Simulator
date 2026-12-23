@@ -24,9 +24,9 @@ promise or a plan: it is a place to keep ideas so they are not lost.
 The three with the biggest payoff for the effort, because each builds on what
 already exists:
 
-1. [Moving obstacles](#moving-obstacles)
-2. [Audible Doppler](#audible-doppler)
-3. [Intensity map](#intensity-map)
+1. [Audible Doppler](#audible-doppler-m)
+2. [Intensity map](#intensity-map-m)
+3. [Sonar and radar](#sonar-and-radar-m)
 
 ---
 
@@ -38,10 +38,10 @@ Draw a floor plan with walls of different absorption, place a speaker and
 listeners, and see echoes build up and die away, with a measured decay time
 (reverberation time).
 
-- Reuses the materials, receivers and waveform panel.
-- Needs partially reflective walls (see
-  [Partially reflective walls](#partially-reflective-walls)) and a decay-time
-  readout from a receiver's envelope.
+- Reuses the materials (including the partly reflective material for walls
+  that absorb part of each echo), receivers and waveform panel.
+- Still needs a decay-time readout from a receiver's envelope, and perhaps a
+  floor-plan drawing tool (the freehand obstacle is a start).
 
 ### Optics bench (M–L)
 
@@ -59,9 +59,11 @@ A transmitter and receiver pinging a target: an echo-delay display, range
 worked out from the delay, and, with a moving target, the Doppler shift of
 the echo.
 
-- Builds directly on the Doppler Zone and the pulse waveform.
+- Builds directly on the Doppler workspace, the pulse and chirp waveforms,
+  and paths that carry an obstacle (a moving target).
 - Range readout: time from pulse to echo × wave speed ÷ 2.
-- A moving target needs [Moving obstacles](#moving-obstacles).
+- A chirp source with a matched filter (correlating the echo with the sent
+  chirp) would show pulse compression.
 
 ### Challenge mode (M)
 
@@ -73,23 +75,18 @@ to R1 using only two mirrors". Suits classrooms.
 
 ## Sources
 
-### Chirp (S)
+### Focusing and tapering for curve arrays (S–M)
 
-A frequency sweep from one frequency to another over a set time, as used in
-radar and by bats.
+Sources on a curve can be placed on rings and arcs and steered. Still missing:
+focusing every element on a point (a ring that converges to its centre, or an
+arc that focuses ahead of it), and amplitude tapering across the elements
+(windowing) to lower the sidelobes, as phased-array radars do.
 
-- A new waveform option in `RT.signal`: the phase is the integral of the
-  instantaneous frequency.
-- Line sources and lasers use a quarter-wave spacing per frequency, so a chirp
-  on those needs care (or is offered on point-like sources first).
-
-### Ring and arc sources (M)
-
-A ring of emitters that converges to a focus, or an arc or circular array that
-can be steered, the circular cousin of the linear array.
-
-- Element placement like the linear array, on a circle or arc; focusing and
-  steering by per-element delays (the laser's focusing code is a model).
+- Focusing: delay each element by (largest distance − its distance to the
+  focus) / wave speed, with a draggable focus handle (the laser's focusing
+  code is a model).
+- Tapering: a window setting (uniform, Hann, Taylor) scaling each element's
+  gain by its position along the curve.
 
 ### Custom waveforms (M)
 
@@ -146,16 +143,6 @@ Waveforms as CSV, and the 2D view as PNG, an animated GIF or a video.
 
 ## Obstacles and media
 
-### Moving obstacles (M)
-
-Let a Doppler Zone path carry a wall, block or mirror: moving mirrors (a
-double Doppler shift on reflection), a radar target, a piston.
-
-- The path already gives a position and tangent per step.
-- The obstacle must be re-rasterised as it moves. Rasterising only the cells
-  it leaves and enters keeps the cost down; a hard wall that jumps a cell per
-  step may need smoothing to avoid clicks in the waves.
-
 ### Gradient medium (M)
 
 A region whose refractive index changes smoothly from one side to the other:
@@ -164,21 +151,14 @@ mirages, wave guides, and flat lenses (graded index).
 - A new obstacle material with a start and end index; the rasteriser writes
   a smoothly varying `c2` instead of a single value.
 
-### Partially reflective walls (S–M)
+### Pen-drawn obstacles (S)
 
-A reflectivity slider (0–100%) instead of the choice between fully reflective
-and fully absorbing.
+Freehand obstacles exist (drawn with the Freehand tool). Still missing:
+drawing obstacles with the pen, as smooth curves with handles that can be
+edited afterwards.
 
-- Could blend the matched absorber's damping, or combine a thin reflective
-  layer with absorption; needs measuring to make the slider honest
-  (reflected amplitude vs. setting).
-
-### Freehand obstacles (M)
-
-Draw walls with the pen and free-draw tools, as the Doppler Zone draws paths.
-
-- Reuse the path drawing code and the dense polyline; rasterise the polyline
-  with a thickness, like the line obstacle.
+- The pen drawing and `paths.js` sampling already exist; the obstacle would
+  store anchors and rasterise the sampled curve like a freehand stroke.
 
 ### Depth map (L)
 
@@ -216,6 +196,14 @@ range, so you can hear the Doppler shift as a source passes.
 - Must start from a user click (browser autoplay rules), and keep up when the
   simulation runs slower than real time (follow simulated time, not the
   clock).
+
+## Interface
+
+### More viewport types (S–M)
+
+Extra viewports offer a 2D view and the beam pattern. A second 3D view (a
+different camera), an intensity-map view, or a zoomed waveform of one
+receiver would also fit there.
 
 ## Simulation
 

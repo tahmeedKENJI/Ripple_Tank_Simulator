@@ -5,6 +5,15 @@
   // Doppler presets give speeds as Mach numbers so they keep their meaning
   // at any wave speed (Tank panel): M(0.4) is 0.4 x the current wave speed.
   const M = (mach) => Math.round(mach * RT.const.C_CELLS);
+  // Far-field presets give wavelengths: F(12) is the frequency (to 0.5 Hz)
+  // of a 12 mm wave at the current wave speed.
+  const F = (lambda) => Math.round((2 * RT.const.C_CELLS) / lambda) / 2;
+  const LAM = 12;
+  /** N sources on a straight vertical line centred on (cx, cy), spacing d (pivot at the top). */
+  const lineArray = (cx, cy, N, d, opts = {}) =>
+    C('curvesrc', cx, cy - ((N - 1) * d) / 2, { shape: 'line', pts: [[0, 0], [0, (N - 1) * d]], elements: N, freq: F(LAM), ...opts });
+  /** A ring of receivers of radius r around (cx, cy), shown as an image (angle x time). */
+  const ringRx = (cx, cy, r, N = 36) => C('curverx', cx + r, cy, { shape: 'circle', r, elements: N, display: 'image' });
 
   RT.presets = {
     'double-slit': {
@@ -196,6 +205,73 @@
         ];
       },
     },
+    'doppler-mirror': {
+      ws: 'doppler',
+      label: 'Moving mirror',
+      tank: [600, 320],
+      build: (W, H) => [
+        // A wall carried back and forth at Mach 0.2 in front of a still
+        // 15 Hz source. The echo is shifted twice: about 22.5 Hz while the
+        // mirror approaches, 10 Hz while it recedes.
+        C('point', 70, H / 2, { freq: 15 }),
+        C('path', 400, H / 2, { shape: 'line', pts: [[120, 0], [-120, 0]], carries: 'obstacle', obShape: 'line', obLen: 220, obThick: 4, speed: M(0.2), replay: 'oscillate' }),
+        C('receiver', 130, H / 2 + 40),
+      ],
+    },
     'doppler-empty': { ws: 'doppler', label: 'Empty tank (keep size)', build: () => [] },
+
+    // ------------------------------------------------------- Far field
+    // `ws: 'farfield'`: big tanks, 12 mm waves and small apertures, so the
+    // far field (beyond 2 D² / λ) fits in the tank. A ring of receivers
+    // samples the pattern; the beam pattern viewport shows the true far field.
+    'ff-array': {
+      ws: 'farfield',
+      label: 'Phased array (8 sources, λ/2 apart)',
+      tank: [900, 700],
+      build: (W, H) => [lineArray(450, H / 2, 8, LAM / 2), ringRx(450, H / 2, 300)],
+    },
+    'ff-steer': {
+      ws: 'farfield',
+      label: 'Phased array steered to 30°',
+      tank: [900, 700],
+      build: (W, H) => [lineArray(450, H / 2, 8, LAM / 2, { phasing: 'steer', steer: 30 }), ringRx(450, H / 2, 300)],
+    },
+    'ff-two': {
+      ws: 'farfield',
+      label: 'Two sources 2λ apart (grating lobes)',
+      tank: [900, 700],
+      build: (W, H) => [lineArray(450, H / 2, 2, 2 * LAM), ringRx(450, H / 2, 300)],
+    },
+    'ff-ring': {
+      ws: 'farfield',
+      label: 'Ring of 16 sources, steered to 0°',
+      tank: [900, 700],
+      // Ring radius 2λ; the pivot is the ring's start, on its right.
+      build: (W, H) => [C('curvesrc', 450 + 2 * LAM, H / 2, { shape: 'circle', r: 2 * LAM, elements: 16, freq: F(LAM), phasing: 'steer', steer: 0 })],
+    },
+    'ff-dish': {
+      ws: 'farfield',
+      label: 'Parabolic dish (4λ aperture)',
+      tank: [900, 700],
+      build: (W, H) => [C('headlight', 330, H / 2, { freq: F(LAM), focal: 14, aperture: 4 * LAM }), ringRx(330, H / 2, 290)],
+    },
+    'ff-chirp': {
+      ws: 'farfield',
+      label: 'Chirped array (12 → 8 mm)',
+      tank: [900, 700],
+      // The beam narrows as the sweep rises: the array is wider in wavelengths.
+      build: (W, H) => [lineArray(450, H / 2, 8, LAM / 2, { wave: 'chirp', chirpTo: F(8), chirpLen: 0.5, repeat: 0.8 }), ringRx(450, H / 2, 300)],
+    },
+    'ff-multipath': {
+      ws: 'farfield',
+      label: 'Multipath: array above a partly reflective wall',
+      tank: [900, 700],
+      build: (W, H) => [
+        lineArray(450, H / 2 - 60, 8, LAM / 2),
+        C('line', 450, H / 2 + 60, { length: 700, thickness: 3, material: 'partial', reflect: 50 }),
+        ringRx(450, H / 2 - 60, 220),
+      ],
+    },
+    'ff-empty': { ws: 'farfield', label: 'Empty tank (keep size)', build: () => [] },
   };
 })();

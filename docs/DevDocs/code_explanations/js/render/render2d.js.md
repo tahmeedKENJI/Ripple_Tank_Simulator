@@ -14,7 +14,7 @@ screen and tank coordinates, which the app's pointer handling uses.
 
 | Name | Meaning |
 |---|---|
-| `RT.Render2D` | The class. `app.js` creates one on `#c2d`. |
+| `RT.Render2D` | The class. `app.js` creates one on `#c2d`, and one per extra 2D viewport. Every instance draws the same app state; each has its own zoom and pan, and its own `hover`. |
 | `RT.hexToRgb(hex)` | `'#rrggbb'` → `[r, g, b]` (0–255). Also used by `render3d.js` and `scope.js`. |
 
 ## The field image
@@ -65,8 +65,11 @@ so each cell becomes a smooth patch at any zoom.
 2. `drawGrid()`.
 3. Tank rim; the PML outline (dashed, halfway into the layer) when edges absorb.
 4. Objects, clipped to the tank, sorted obstacles → paths → sources →
-   receivers, via `drawObject(o, app.isSelected(o), hovered)`; then the path
-   being drawn (`drawDraft`).
+   receivers, via `drawObject(o, app.isSelected(o), hovered)`; then the curve
+   being drawn (`drawDraft`); the draw cursor if it belongs to this view
+   (`drawCursor`); in the far-field workspace, the selected source's
+   Fraunhofer circle (`drawFarFieldDistance`); and the beam pattern overlay if
+   it is on (`drawBeamOverlay`).
 5. The single selected object's pivot and handles (`drawHandles`); the
    box-select rectangle (`drawMarquee`) and lasso outline (`drawLasso`).
 6. Scale bar (50 mm).
@@ -74,7 +77,8 @@ so each cell becomes a smooth patch at any zoom.
 
 ## Gridlines: `drawGrid()`
 
-Uses `app.grid` (`step`, `opacity`). Lines sit at multiples of `step` from the
+Uses `app.grid` (`show`, `step`, `opacity`); nothing is drawn while `show`
+is false. Lines sit at multiples of `step` from the
 tank's top-left corner, only over the visible part of the tank. Every fifth
 line is a major line (alpha = opacity); the rest are minor (alpha =
 opacity / 2). Minor lines are skipped when closer than 5 px, and everything
@@ -91,7 +95,7 @@ pixel in local units, so strokes keep a constant on-screen width.
 
 | Object | Drawing |
 |---|---|
-| Obstacles | `shapePath()` (line, box, circle, lens) filled in the material's `fill`; opaque ones hatched (`hatch()` clips to the shape, then rebuilds the path); outlined in `stroke` (or `glow`). Parabolas are a thick stroke (`parabolaPath()`) plus a focus dot. Refractive obstacles show "n = …" when selected or hovered. |
+| Obstacles | `shapePath()` (line, box, circle, lens, closed filled freehand) filled in the material's `fill`; opaque ones hatched (`hatch()` clips to the shape, then rebuilds the path); outlined in `stroke` (or `glow`). Parabolas and open (or outline) freehand obstacles are a thick stroke (`parabolaPath()`, `strokePath()`) in the material's `shell`; parabolas add a focus dot. Partly reflective obstacles use the see-through `partial` colours with a dashed outline or dashed stroke. Refractive obstacles show "n = …", partly reflective ones "R = …%", when selected or hovered. |
 | Receiver array | A bar from element 1 to N with a ring at each element; element 1 filled. |
 | Receiver | A ring with crosshairs, drawn twice (halo, then colour). |
 | Headlight | Reflector shell plus a direction arrow. |
@@ -99,7 +103,8 @@ pixel in local units, so strokes keep a constant on-screen width.
 | Laser | Housing rectangle behind the face, the face bar over the beam width, dashed rays to the focus and a × at the focus when focused, an arrow. Its label sits at the housing's corner. |
 | Linear array | A faint line, a dot per element, and an arrow rotated by the steering angle. |
 | Point source, headlight | A dot with a ring that pulses gently. |
-| Path (`drawPath`) | In screen space from `paths.poly(o)`: a glow when selected or hovered, a halo, then the curve in the carrier's colour (the theme's `path` colour, dashed, when it carries nothing); filled arrowheads every ~90 px in the direction of travel; a ring at the start of travel; the carrier at `paths.pos(o)` (a dot with a ring for a source, crosshairs for a receiver); the name next to the carrier. |
+| Path (`drawPath`) | In screen space from `paths.poly(o)`: a glow when selected or hovered, a halo, then the curve in the carrier's colour (the theme's `path` colour, dashed, when it carries nothing or an obstacle); filled arrowheads every ~90 px in the direction of travel; a ring at the start of travel; the carrier at `paths.pos(o)` (a dot with a ring for a source, crosshairs for a receiver, and for an obstacle `drawObject(paths.carriedObstacle(o))`); the name next to the carrier. |
+| Curve array (`drawCurveArray`) | The curve (halo, then a faint line in the object's colour), a dot per element (sources) or a ring per element with the first filled (receivers), sized to the element spacing; for a steered source an arrow from the middle element in the steering direction; the name at element 1. |
 
 ### Drafts and selection shapes
 
@@ -111,7 +116,24 @@ pixel in local units, so strokes keep a constant on-screen width.
 - `polyPath(xy, n)`: helper that builds a screen-space path through world
   points.
 
-Labels (`label()`) are drawn with a halo in the theme's canvas font.
+- `drawCursor(c)`: where a draw tool will put its next point: an accent
+  diamond when snapped to the grid, a small cross otherwise.
+
+Labels (`label()`) are drawn with a halo in the theme's canvas font, and kept
+inside the view (shifted left or down if they would run off an edge).
+
+### Far-field overlays
+
+- `aperture(o)`: a source's aperture *D* and centre: linear array and custom
+  line source (length), laser (beam width), headlight (aperture), curve array
+  (largest distance between elements, centred on their mean); null otherwise.
+- `drawFarFieldDistance(o)`: a dashed accent circle of radius 2 *D*² / λ
+  around that centre, labelled "far field beyond 2D²/λ = … mm" (with
+  "(outside the tank)" when it is larger than the tank's diagonal).
+- `drawBeamOverlay(pat)`: the beam pattern (dB, 0 to −40) as a filled curve
+  centred on the selected source (or the first source), 0 dB at 0.4 × the
+  tank's smaller side, with dashed rings at 0 and −20 dB and a label giving
+  the frequency.
 
 ## Handles and pivot
 

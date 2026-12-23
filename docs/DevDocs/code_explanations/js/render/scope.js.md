@@ -19,11 +19,11 @@ per source and receiver, scrolling with simulated time.
 
 | Member | Meaning |
 |---|---|
-| `buffers` | `Map(id → Float32Array[])`: one array of `HISTORY` (4096) samples per channel. Sources and receivers (including path carriers) have one channel; a receiver array has one per element. Paths carrying nothing have no lane. |
+| `buffers` | `Map(id → Float32Array[])`: one array of `HISTORY` (4096) samples per channel. Sources and receivers (including path carriers) have one channel; a receiver array or receivers on a curve (`RT.objects.isRxArray`) have one per element. Paths carrying nothing or an obstacle have no lane. |
 | `head` | Next write index, shared by all buffers. |
 | `count` | Valid samples so far (up to `HISTORY`). |
 | `sync(objects)` | Adds buffers for new sources and receivers, replaces them when a receiver array's element count changes, drops them for removed objects. Called by the app whenever objects are added, removed or a receiver array changes. |
-| `record(sim, objects)` | After each step: sources (moving or not) record `RT.signal(o, time)`; receivers `sim.sample(x, y)`; moving receivers sample at `RT.paths.pos(o)`; receiver arrays sample each element position. Advances `head`. |
+| `record(sim, objects)` | After each step: sources (moving or not) record `RT.signal(o, time)`; receivers `sim.sample(x, y)`; moving receivers sample at `RT.paths.pos(o)`; receiver arrays and receivers on a curve sample each element position (`elementPositions`). A curve array of sources records its undelayed drive signal. Advances `head`. |
 | `clear()` | Zeroes everything (Reset waves). |
 | `reset()` | Drops every buffer (the wave speed changed `HISTORY`); the next `sync()` allocates new ones. |
 | `channelCount(id)` | Number of channels for an object. |
@@ -41,7 +41,7 @@ per source and receiver, scrolling with simulated time.
 | `LANE_MIN` | 46 px | Minimum lane height. |
 
 - `traces()`: sources first, then receivers, in object order.
-- `laneMin(o)`: 46 px, or for receiver arrays 4 px per element (70–160) in
+- `laneMin(o)`: 46 px, or for receiver arrays and receivers on a curve 4 px per element (70–160) in
   image mode and 12 px per element (90–240) stacked.
 - `layout(traces)`: each lane gets its minimum plus a proportional share of
   any spare height. If the minima exceed the panel, the canvas grows taller

@@ -6,32 +6,51 @@
   const O = RT.objects;
   const $ = (sel) => document.querySelector(sel);
 
-  /** Workspaces: each keeps its own objects and tank size. */
+  /** Workspaces: each keeps its own objects and tank size. ('tank' is the Stationary workspace.) */
   const WORKSPACES = {
-    tank: { label: 'Ripple tank', tank: [K.W, K.H], preset: 'double-slit' },
-    doppler: { label: 'Doppler Zone', tank: [600, 320], preset: 'doppler-pass' },
+    tank: { label: 'Stationary', tank: [K.W, K.H], preset: 'double-slit' },
+    doppler: { label: 'Doppler', tank: [600, 320], preset: 'doppler-pass' },
+    farfield: { label: 'Far field', tank: [900, 700], preset: 'ff-array' },
   };
+  const WS_ORDER = ['tank', 'doppler', 'farfield'];
 
   /** Tool keys per workspace (selection tools are shared). */
+  const COMMON_KEYS = { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', p: 'point', w: 'linesrc', a: 'array', h: 'headlight', k: 'laser', i: 'curvesrc', r: 'receiver', y: 'rxarray', t: 'curverx', b: 'parabola', x: 'box', n: 'lens', u: 'freeform' };
   const TOOL_KEYS = {
-    tank: { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', p: 'point', w: 'linesrc', a: 'array', h: 'headlight', k: 'laser', r: 'receiver', y: 'rxarray', l: 'line', b: 'parabola', x: 'box', c: 'circle', n: 'lens' },
-    // Obstacles share the tank's keys, except Line and Circle (taken by the
-    // draw tools), which move to Shift+L and Shift+C.
-    doppler: { v: 'select', m: 'boxsel', o: 'lasso', d: 'delete', l: 'dline', c: 'dcircle', g: 'pen', f: 'free', p: 'point', r: 'receiver', L: 'line', b: 'parabola', x: 'box', C: 'circle', n: 'lens' },
+    tank: { ...COMMON_KEYS, l: 'line', c: 'circle' },
+    farfield: { ...COMMON_KEYS, l: 'line', c: 'circle' },
+    // In the Doppler workspace plain L and C draw paths, so the obstacle Line
+    // and Circle move to Shift+L and Shift+C.
+    doppler: { ...COMMON_KEYS, l: 'dline', c: 'dcircle', g: 'pen', f: 'free', L: 'line', C: 'circle' },
   };
 
-  /** Doppler Zone draw tools and the path shape each one makes. */
-  const DRAW_TOOLS = { dline: 'line', dcircle: 'circle', pen: 'pen', free: 'free' };
+  /** Tools that draw a curve: what they make, and the shape (curve arrays use the chosen curve shape). */
+  const DRAW_TOOLS = {
+    dline: { target: 'path', shape: 'line' },
+    dcircle: { target: 'path', shape: 'circle' },
+    pen: { target: 'path', shape: 'pen' },
+    free: { target: 'path', shape: 'free' },
+    freeform: { target: 'freeform', shape: 'free' },
+    curvesrc: { target: 'curvesrc', shape: null },
+    curverx: { target: 'curverx', shape: null },
+  };
 
   /** Hints shown over the 2D view while a tool needs explaining. */
+  const SHAPE_HINTS = {
+    line: 'Drag from the start of the curve to its end',
+    circle: 'Drag from the centre outwards · the curve starts on the right and runs clockwise',
+    pen: 'Click to add points · drag to curve · click the first point to close · double-click or Enter to finish · Backspace removes a point · Esc cancels',
+    free: 'Drag to draw the curve',
+  };
   const TOOL_HINTS = {
     boxsel: 'Drag a box around objects to select them · Shift adds to the selection',
     lasso: 'Draw around objects to select them · Shift adds to the selection',
     delete: 'Click an object, or drag across several, to delete them',
     dline: 'Drag from the start of the path to its end',
     dcircle: 'Drag from the centre outwards · the path starts on the right and runs clockwise',
-    pen: 'Click to add points · drag to curve · click the first point to close · double-click or Enter to finish · Backspace removes a point · Esc cancels',
+    pen: SHAPE_HINTS.pen,
     free: 'Drag to draw the path',
+    freeform: 'Drag to draw the obstacle · end near the start to close it into a shape',
   };
 
   /** Is the point inside the polygon? (even-odd rule) */
@@ -48,17 +67,16 @@
     constructor() {
       this.sim = new RT.Simulation(K.W, K.H);
       this.ws = 'tank';
-      this.spaces = {
-        tank: { objects: [], tank: WORKSPACES.tank.tank.slice(), visited: true },
-        doppler: { objects: [], tank: WORKSPACES.doppler.tank.slice(), visited: false },
-      };
+      this.spaces = {};
+      for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank' };
       this.objects = this.spaces.tank.objects; // the active workspace's objects
       this.selection = [];
       this.tool = 'select';
+      this.curveShape = 'line'; // shape drawn by the "on a curve" tools
       this.running = true;
       // Playback speed as a fraction of real time (1 = 2 x wave speed steps per second).
       this.speed = 0.1;
-      this.waveSpeed = K.C_DEFAULT; // open-water wave speed, mm/s (shared by both workspaces)
+      this.waveSpeed = K.C_DEFAULT; // open-water wave speed, mm/s (shared by every workspace)
       this.stepAcc = 0;
       this.lastFrame = null;
       this.gain = 2.5;
@@ -66,8 +84,16 @@
       this.scopeRange = 'auto'; // receivers' vertical range: 'auto' (each lane), 'shared' or 'fixed'
       this.scopeFixed = 0.5;    // ± value used when the range is fixed
       this.view = '2d';
-      // Gridlines (spacing mm, opacity 0..1) and snapping of the pivot / rotation.
-      this.grid = { step: 10, opacity: 0.25, snap: false, snapRot: false, rotStep: 15 };
+      // Gridlines (shown, spacing mm, opacity 0..1) and snapping of the pivot / rotation.
+      this.grid = { show: true, step: 10, opacity: 0.25, snap: false, snapRot: false, rotStep: 15 };
+      // Far-field beam pattern: frequency follows the sources ('auto') or is fixed.
+      this.beam = { auto: true, freq: 15, overlay: false, scale: 'db' };
+      this.farfield = new RT.FarField();
+      this.beamPattern = null;
+      this.beamClock = 0;
+      this.viewports = [];  // extra viewports (View > Add viewport)
+      this.cursor = null;   // where a draw tool will put its next point
+      this.noSave = false;  // set while restoring defaults
       const saved = this.readSaved();
       if (saved) this.applySavedSettings(saved);
       try { RT.setCustomColors(JSON.parse(localStorage.getItem('rt.custom') || '{}')); } catch (e) { /* ignore */ }
@@ -77,7 +103,7 @@
       document.body.dataset.ws = this.ws;
       this.colors = { ...RT.theme.wave };
       this.tankDrag = null; // live preview while dragging a tank edge
-      this.draft = null;    // path being drawn (Doppler Zone)
+      this.draft = null;    // curve being drawn
       this.marquee = null;  // box-select rectangle
       this.lasso = null;    // lasso-select outline
       this.mediumDirty = true;
@@ -85,14 +111,21 @@
       this.drag = null;
 
       this.recorder = new RT.Recorder();
-      this.r2d = new RT.Render2D($('#c2d'), this);
+      this.r2d = new RT.Render2D($('#c2d'), this); // the 2D view being used (the main one, or an extra viewport)
+      this.mainR2d = this.r2d;
       this.r3d = new RT.Render3D($('#c3d'), this);
       this.scope = new RT.Scope($('#scope'), this);
       this.inspector = new RT.Inspector($('#props'), $('#objlist'), this);
 
-      this.bindToolbar();
+      RT.icons.fill();
+      RT.tips.init();
+      RT.dialogs.init();
+      this.menubar = new RT.MenuBar($('#menus'), this.menuDefinition());
+      this.bindRibbon();
+      this.bindToolsPanel();
+      this.bindDialogs();
       this.bindPanels();
-      this.bindCanvas();
+      this.bindCanvas($('#c2d'), this.mainR2d);
       this.bindKeys();
       window.addEventListener('resize', () => this.resize());
       if (!this.r3d.ok) $('#view3d').classList.add('no-gl');
@@ -102,6 +135,7 @@
         this.loadPreset('double-slit');
       }
       this.setView(saved && ['2d', '3d', 'split'].includes(saved.view) ? saved.view : '2d');
+      if (saved && Array.isArray(saved.viewports)) for (const t of saved.viewports.slice(0, 2)) this.addViewport(t);
       if (saved && saved.running === false) this.setRunning(false);
       this.lastSaved = this.snapshot();
       this.saveTimer = 0;
@@ -180,12 +214,13 @@
     objectChanged(o) {
       if (o.kind === 'obstacle' || o.type === 'headlight') this.mediumDirty = true;
       if (o.kind === 'source') this.elementsDirty = true;
-      if (o.type === 'rxarray') this.recorder.sync(this.objects); // element count may have changed
-      if (o.type === 'path') {
-        // What it carries can change its kind; its geometry may have changed.
+      if (O.isRxArray(o)) this.recorder.sync(this.objects); // element count may have changed
+      if (O.isCurve(o)) {
+        // Its geometry may have changed; what a path carries can change its kind.
         O.syncPathKind(o);
         RT.paths.invalidate(o);
         this.elementsDirty = true;
+        if (o.carries === 'obstacle' || this.sim.dynCells.length) this.mediumDirty = true; // re-stamp moving obstacles
         this.recorder.sync(this.objects);
       }
     }
@@ -206,7 +241,10 @@
       this.sim.clearField();
       for (const o of this.objects) if (o.kind === 'source') o.start = 0;
       RT.paths.resetAll(this.objects);
+      RT.paths.stampObstacles(this.objects, this.sim); // moving obstacles back at their start
       this.recorder.clear();
+      this.farfield.reset();
+      this.beamPattern = null;
     }
 
     /**
@@ -229,14 +267,15 @@
       this.showWaveSpeed();
     }
 
-    /** Wave speed controls and the line under them. */
+    /** Wave speed controls and their tooltip (what the speed allows). */
     showWaveSpeed() {
       const c = this.waveSpeed;
       $('#waveSpeed').value = c;
       if (document.activeElement !== $('#waveSpeedNum')) $('#waveSpeedNum').value = c;
       const sharp = Math.floor(c / K.MIN_CELLS_PER_WAVE); // highest frequency with >= 6 cells per wavelength
-      $('#waveInfo').textContent = (sharp >= K.FREQ_MAX ? `Every frequency up to ${K.FREQ_MAX} Hz stays sharp` : `Waves stay sharp up to ${sharp} Hz`)
-        + ` · paths move at up to ${2 * c} mm/s (Mach 2).`;
+      $('#waveField').dataset.tip = `Wave speed ${c} mm/s (restarts the waves). `
+        + (sharp >= K.FREQ_MAX ? `Every frequency up to ${K.FREQ_MAX} Hz stays sharp` : `Waves stay sharp up to ${sharp} Hz`)
+        + `; paths move at up to ${2 * c} mm/s (Mach 2).`;
     }
 
     /**
@@ -252,13 +291,12 @@
       for (const o of this.objects) {
         o.x = RT.clamp(o.x, 0, W - 1);
         o.y = RT.clamp(o.y, 0, H - 1);
-        if (o.type === 'path') RT.paths.invalidate(o);
+        if (O.isCurve(o)) RT.paths.invalidate(o);
       }
       this.mediumDirty = this.elementsDirty = true;
       $('#tankW').value = W;
       $('#tankH').value = H;
-      this.r2d.zoom = 1;
-      this.r2d.resize();
+      for (const v of this.views2d()) { v.zoom = 1; v.resize(); }
       this.r3d.resetCamera();
       this.inspector.build(); // size limits in the schema follow the tank
     }
@@ -272,20 +310,21 @@
       const sp = this.spaces[ws];
       this.objects = sp.objects;
       this.selection = [];
-      this.r2d.hover = null;
+      for (const v of this.views2d()) v.hover = null;
       document.body.dataset.ws = ws;
-      document.querySelectorAll('#wsSeg button').forEach((b) => b.classList.toggle('on', b.dataset.workspace === ws));
-      // Shared tool buttons whose shortcut differs per workspace ("tank key|doppler key").
+      $('#wsBadge').textContent = WORKSPACES[ws].label;
+      // Shared tool buttons whose shortcut differs per workspace ("stationary|doppler|far field").
+      const wi = WS_ORDER.indexOf(ws);
       document.querySelectorAll('.tool[data-keys]').forEach((b) => {
         if (!b.dataset.base) b.dataset.base = b.title;
-        b.title = `${b.dataset.base} (${b.dataset.keys.split('|')[ws === 'tank' ? 0 : 1]})`;
+        b.title = `${b.dataset.base} (${b.dataset.keys.split('|')[wi]})`;
       });
+      if (DRAW_TOOLS[this.tool] && DRAW_TOOLS[this.tool].target === 'path' && ws !== 'doppler') this.tool = 'select';
       this.resizeTank(sp.tank[0], sp.tank[1]);
-      for (const o of this.objects) if (o.type === 'path') RT.paths.invalidate(o);
+      for (const o of this.objects) if (O.isCurve(o)) RT.paths.invalidate(o);
       this.mediumDirty = this.elementsDirty = true;
       this.resetWaves();
       this.recorder.sync(this.objects);
-      this.fillPresets();
       this.setTool('select');
       this.inspector.build();
       this.inspector.buildList();
@@ -302,15 +341,14 @@
       if (!sp.visited) {
         sp.visited = true;
         if (!sp.objects.length) this.loadPreset(WORKSPACES[ws].preset);
+        // The far-field workspace opens with a beam pattern viewport.
+        if (ws === 'farfield' && !this.viewports.some((v) => v.type === 'beam')) this.addViewport('beam');
       }
     }
 
-    /** Fill the preset menu with the active workspace's presets. */
-    fillPresets() {
-      const preset = $('#preset');
-      preset.innerHTML = '<option value="">Load preset…</option>' +
-        Object.entries(RT.presets).filter(([, p]) => (p.ws || 'tank') === this.ws)
-          .map(([k, p]) => `<option value="${k}">${p.label}</option>`).join('');
+    /** Presets of the active workspace: [key, preset] pairs. */
+    workspacePresets() {
+      return Object.entries(RT.presets).filter(([, p]) => (p.ws || 'tank') === this.ws);
     }
 
     // -------------------------------------------------------- appearance
@@ -319,7 +357,6 @@
     setTheme(name) {
       RT.applyTheme(name);
       try { localStorage.setItem('rt.theme', RT.themeName); } catch (e) { /* ignore */ }
-      $('#theme').value = RT.themeName;
       O.recolor(this.objects);
       for (const sp of Object.values(this.spaces)) O.recolor(sp.objects);
       this.setColors({ ...RT.theme.wave });
@@ -351,7 +388,7 @@
       $('#peakColor').value = peak;
       $('#flatColor').value = flat;
       $('#troughColor').value = trough;
-      this.r2d.setColors(peak, trough, flat);
+      for (const v of this.views2d()) v.setColors(peak, trough, flat);
     }
 
     loadPreset(name) {
@@ -362,6 +399,97 @@
       for (const o of p.build(this.sim.W, this.sim.H)) this.add(o);
       this.select(null);
       this.resetWaves();
+    }
+
+    // ------------------------------------------------------ user presets
+    // A user preset is one workspace's tank: { v: 1, name, ws, tank, objects }.
+    // They are kept in localStorage ('rt.presets') or downloaded as files.
+
+    /** This workspace as a preset record. */
+    presetRecord(name) {
+      const objects = this.objects.map((o) => { const { color, start, id, ...rest } = o; return JSON.parse(JSON.stringify(rest)); });
+      return { v: 1, app: 'ripple-tank', name, ws: this.ws, tank: [this.sim.W, this.sim.H], objects };
+    }
+
+    userPresets() {
+      try {
+        const list = JSON.parse(localStorage.getItem('rt.presets') || '[]');
+        return Array.isArray(list) ? list.filter((p) => p && p.name && Array.isArray(p.objects)) : [];
+      } catch (e) { return []; }
+    }
+
+    storeUserPresets(list) {
+      try { localStorage.setItem('rt.presets', JSON.stringify(list)); return true; } catch (e) { return false; }
+    }
+
+    /** Save this workspace in the browser under `name` (replacing one of the same name). */
+    saveUserPreset(name) {
+      const rec = this.presetRecord(name);
+      const list = this.userPresets().filter((p) => !(p.name === name && p.ws === rec.ws));
+      list.push(rec);
+      return this.storeUserPresets(list);
+    }
+
+    deleteUserPreset(name, ws) {
+      this.storeUserPresets(this.userPresets().filter((p) => !(p.name === name && p.ws === ws)));
+    }
+
+    /** Download this workspace as a preset file. */
+    downloadPreset(name) {
+      const blob = new Blob([JSON.stringify(this.presetRecord(name), null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (name.replace(/[^\w\- ]+/g, '').trim() || 'preset') + '.rtpreset.json';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    }
+
+    /**
+     * Load a user preset record (from the browser or a file). It opens in its
+     * own workspace. Returns false if the record is not a usable preset.
+     */
+    applyPresetRecord(rec) {
+      if (!rec || !Array.isArray(rec.objects) || !Array.isArray(rec.tank)) return false;
+      const ws = WORKSPACES[rec.ws] ? rec.ws : 'tank';
+      if (ws !== this.ws) { this.setWorkspace(ws); }
+      this.spaces[ws].visited = true;
+      this.clearAll();
+      this.resizeTank(+rec.tank[0] || this.sim.W, +rec.tank[1] || this.sim.H);
+      const objs = rec.objects.map((o) => { const { id, ...rest } = o || {}; return O.restore(rest); }).filter(Boolean);
+      O.importCounters(null, objs);
+      // Name counters continue after the loaded names (S3 -> next is S4).
+      for (const o of objs) this.add(o);
+      this.select(null);
+      this.resetWaves();
+      return true;
+    }
+
+    /** Ask for a preset file and load it. */
+    loadPresetFile() {
+      const input = $('#presetFile');
+      input.value = '';
+      input.onchange = () => {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        f.text().then((txt) => {
+          let rec = null;
+          try { rec = JSON.parse(txt); } catch (e) { rec = null; }
+          if (!this.applyPresetRecord(rec)) RT.dialogs.confirm('Could not load the preset', 'That file is not a Ripple tank preset.', 'OK');
+        });
+      };
+      input.click();
+    }
+
+    /** File > Restore defaults: forget the saved tanks and settings, then reload. */
+    async restoreDefaults() {
+      const ok = await RT.dialogs.confirm('Restore defaults?',
+        'Every workspace goes back to its first preset and every setting (wave speed, grid, playback, views and panels) to its default. Your theme and your saved presets are kept.',
+        'Restore defaults');
+      if (!ok) return;
+      this.noSave = true;
+      try { localStorage.removeItem('rt.scene'); localStorage.removeItem('rt.panels'); } catch (e) { /* ignore */ }
+      location.reload();
     }
 
     // ------------------------------------------------------- page state
@@ -391,10 +519,12 @@
         speed: this.speed, gain: this.gain, edges: this.sim.edges, waveSpeed: this.waveSpeed,
         scopeSpan: this.scopeSpan, scopeRange: this.scopeRange, scopeFixed: this.scopeFixed,
         colors: this.colors, view: this.view, running: this.running, grid: this.grid,
+        viewports: this.viewports.map((v) => v.type), beam: this.beam, curveShape: this.curveShape,
       });
     }
 
     save() {
+      if (this.noSave) return;
       const s = this.snapshot();
       if (s === this.lastSaved) return;
       try { localStorage.setItem('rt.scene', s); this.lastSaved = s; } catch (e) { /* full or blocked: skip */ }
@@ -419,12 +549,16 @@
       if (Number.isFinite(s.waveSpeed)) this.waveSpeed = RT.setWaveSpeed(s.waveSpeed);
       const g = s.grid || {};
       this.grid = {
+        show: g.show !== false,
         step: num(g.step, 2, 200, this.grid.step),
         opacity: num(g.opacity, 0, 1, this.grid.opacity),
         snap: g.snap === true,
         snapRot: g.snapRot === true,
         rotStep: num(g.rotStep, 0.5, 180, this.grid.rotStep),
       };
+      const b = s.beam || {};
+      this.beam = { auto: b.auto !== false, freq: num(b.freq, 3, K.FREQ_MAX, 15), overlay: b.overlay === true, scale: b.scale === 'linear' ? 'linear' : 'db' };
+      if (['line', 'circle', 'pen', 'free'].includes(s.curveShape)) this.curveShape = s.curveShape;
     }
 
     /** Rebuild the saved workspaces. Returns false if there is nothing usable. */
@@ -439,19 +573,16 @@
           objects: x && Array.isArray(x.objects) ? x.objects.map((o) => O.restore(o)).filter(Boolean) : [],
           visited: x ? x.visited !== false : visited,
         });
-        this.spaces = {
-          tank: build(raw.tank, WORKSPACES.tank.tank, true),
-          doppler: build(raw.doppler, WORKSPACES.doppler.tank, false),
-        };
-        O.importCounters(s.names, [...this.spaces.tank.objects, ...this.spaces.doppler.objects]);
-        this.enterWorkspace(s.ws === 'doppler' ? 'doppler' : 'tank');
-        $('#edges').value = this.sim.edges;
+        this.spaces = {};
+        for (const k of WS_ORDER) this.spaces[k] = build(raw[k], WORKSPACES[k].tank, k === 'tank');
+        O.importCounters(s.names, WS_ORDER.flatMap((k) => this.spaces[k].objects));
+        this.enterWorkspace(WORKSPACES[s.ws] ? s.ws : 'tank');
+        this.showEdges();
         if (s.colors && s.colors.peak) this.setColors(s.colors);
         return true;
       } catch (e) {
         console.warn('Could not restore the saved tank', e);
-        this.spaces.tank.objects = [];
-        this.spaces.doppler.objects = [];
+        for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank' };
         this.objects = this.spaces.tank.objects;
         return false;
       }
@@ -478,8 +609,10 @@
     // ------------------------------------------------------------- loop
 
     rebuild() {
+      if (this.mediumDirty || this.elementsDirty) this.farfield.reset(); // the beam pattern starts averaging again
       if (this.mediumDirty) {
         O.rasterize(this.sim, this.objects);
+        RT.paths.stampObstacles(this.objects, this.sim); // moving obstacles go on top of the static media
         this.mediumDirty = false;
       }
       if (this.elementsDirty) {
@@ -488,12 +621,27 @@
       }
     }
 
+    /** Is anything showing the far-field pattern (a beam viewport or the overlay)? */
+    get beamWanted() {
+      return this.beam.overlay || this.viewports.some((v) => v.type === 'beam');
+    }
+
+    /** Frequency of the beam pattern: the selected source's, else the first source's (auto), or the fixed one. */
+    beamFreq() {
+      if (!this.beam.auto) return this.beam.freq;
+      const src = (this.selected && this.selected.kind === 'source') ? this.selected : this.objects.find((o) => o.kind === 'source');
+      return src ? src.freq : this.beam.freq;
+    }
+
     advance(steps) {
       this.rebuild();
+      const ff = this.beamWanted ? this.farfield : null;
+      if (ff) ff.setFreq(this.beamFreq());
       for (let k = 0; k < steps; k++) {
-        RT.paths.advanceAll(this.objects, this.sim, K.DT); // moving sources and receivers
+        RT.paths.advanceAll(this.objects, this.sim, K.DT); // moving sources, receivers and obstacles
         this.sim.step();
         this.recorder.record(this.sim, this.objects);
+        if (ff) ff.accumulate(this.sim);
       }
     }
 
@@ -510,8 +658,15 @@
         this.advance(n);
         if (n && this.selected && this.selected.type === 'path') this.inspector.refresh(); // live speed readout
       } else this.rebuild();
-      if (this.view !== '3d') this.r2d.draw();
+      // The far-field pattern is recomputed a few times a second.
+      if (this.beamWanted && (this.beamClock += dt) > 0.3) {
+        this.beamClock = 0;
+        const pat = this.farfield.pattern(360);
+        if (pat) this.beamPattern = pat; // keep the last pattern while a new average starts
+      }
+      if (this.view !== '3d') this.mainR2d.draw();
       if (this.view !== '2d') this.r3d.draw();
+      for (const v of this.viewports) v.view.draw();
       this.scope.draw();
       $('#clock').textContent = `t = ${this.sim.time.toFixed(2)} s`;
       if ((this.saveTimer += dt) > 1) { this.saveTimer = 0; this.save(); }
@@ -520,47 +675,133 @@
 
     // --------------------------------------------------------------- UI
 
+    /** Every 2D view: the main one and any extra 2D viewports. */
+    views2d() {
+      return [this.mainR2d, ...(this.viewports || []).filter((v) => v.type === '2d').map((v) => v.view)].filter(Boolean);
+    }
+
     setView(v) {
       this.view = v;
-      document.querySelectorAll('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
       $('#view2d').classList.toggle('hidden', v === '3d');
       $('#view3d').classList.toggle('hidden', v === '2d');
+      this.resize();
+    }
+
+    /**
+     * View > Add viewport: an extra pane beside the main view, either another
+     * 2D view (with its own zoom and pan, fully editable) or a beam pattern.
+     */
+    addViewport(type) {
+      if (!['2d', 'beam'].includes(type) || this.viewports.length >= 2) return;
+      const el = document.createElement('div');
+      el.className = 'view extra';
+      el.innerHTML = `<div class="vp-head"><span class="vp-title">${type === '2d' ? '2D view' : 'Beam pattern'}</span>
+        <span class="vp-ctl"></span><button class="vp-close" title="Close this viewport" aria-label="Close this viewport">×</button></div>
+        <div class="vp-body"><canvas></canvas></div>`;
+      $('#views').appendChild(el);
+      const canvas = el.querySelector('canvas');
+      const vp = { type, el, canvas, view: null };
+      const ctl = el.querySelector('.vp-ctl');
+      if (type === '2d') {
+        vp.view = new RT.Render2D(canvas, this);
+        vp.view.setColors(this.colors.peak, this.colors.trough, this.colors.flat);
+        this.bindCanvas(canvas, vp.view);
+        ctl.innerHTML = '<button data-act="fit" title="Fit the tank to this viewport">Fit</button>';
+        ctl.querySelector('[data-act="fit"]').addEventListener('click', () => vp.view.resetView());
+      } else {
+        vp.view = new RT.BeamView(canvas, this);
+        vp.view.scale = this.beam.scale;
+        ctl.innerHTML = `<label class="vp-check" title="Use the selected source's frequency (or the first source's)"><input type="checkbox" data-act="auto"> Auto</label>
+          <input type="number" data-act="freq" min="3" max="${K.FREQ_MAX}" step="0.5" aria-label="Beam pattern frequency in Hz"><span class="unit">Hz</span>
+          <select data-act="scale" aria-label="Beam pattern scale"><option value="db">dB</option><option value="linear">Linear</option></select>`;
+        const auto = ctl.querySelector('[data-act="auto"]'), fr = ctl.querySelector('[data-act="freq"]'), sc = ctl.querySelector('[data-act="scale"]');
+        const sync = () => { auto.checked = this.beam.auto; fr.disabled = this.beam.auto; if (document.activeElement !== fr) fr.value = +this.beamFreq().toFixed(2); sc.value = this.beam.scale; };
+        vp.sync = sync;
+        auto.addEventListener('change', () => { this.beam.auto = auto.checked; if (!auto.checked) this.beam.freq = +fr.value || this.beam.freq; sync(); });
+        fr.addEventListener('change', () => { const v = parseFloat(fr.value); if (Number.isFinite(v)) this.beam.freq = RT.clamp(v, 3, K.FREQ_MAX); sync(); });
+        fr.addEventListener('keydown', (e) => { if (e.key === 'Enter') fr.blur(); });
+        sc.addEventListener('change', () => { this.beam.scale = sc.value; for (const x of this.viewports) if (x.type === 'beam') x.view.scale = sc.value; sc.blur(); });
+        sync();
+        const tick = setInterval(() => { if (!el.isConnected) clearInterval(tick); else sync(); }, 500);
+      }
+      el.querySelector('.vp-close').addEventListener('click', () => this.removeViewport(vp));
+      this.viewports.push(vp);
+      this.farfield.reset();
+      this.resize();
+    }
+
+    removeViewport(vp) {
+      this.viewports = this.viewports.filter((v) => v !== vp);
+      vp.el.remove();
+      if (this.r2d === vp.view) this.r2d = this.mainR2d;
       this.resize();
     }
 
     setTool(t) {
       if (t !== this.tool) this.cancelDraft();
       this.tool = t;
+      this.cursor = null;
       document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.tool === t));
-      $('#c2d').style.cursor = t === 'select' ? 'default' : 'crosshair';
+      for (const v of this.views2d()) v.canvas.style.cursor = t === 'select' ? 'default' : 'crosshair';
       if (t === 'lens') $('#material').value = 'refractive';
       const hint = $('#drawHint');
-      hint.textContent = TOOL_HINTS[t] || '';
-      hint.classList.toggle('hidden', !TOOL_HINTS[t]);
+      const text = TOOL_HINTS[t] || (DRAW_TOOLS[t] ? SHAPE_HINTS[this.curveShape] : '');
+      hint.textContent = text;
+      hint.classList.toggle('hidden', !text);
+    }
+
+    /** Shape drawn by the "on a curve" tools. */
+    setCurveShape(shape) {
+      this.cancelDraft();
+      this.curveShape = shape;
+      document.querySelectorAll('.curve-shape [data-curve]').forEach((b) => b.classList.toggle('on', b.dataset.curve === shape));
+      this.setTool(this.tool); // refresh the hint
     }
 
     setRunning(r) {
       this.running = r;
-      $('#btnPlay').textContent = r ? '❚❚ Pause' : '▶ Play';
-      $('#btnPlay').classList.toggle('on', !r);
+      const b = $('#btnPlay');
+      RT.icons.set(b, r ? 'pause' : 'play');
+      b.dataset.tip = r ? 'Pause (Space)' : 'Play (Space)';
+      b.setAttribute('aria-label', b.dataset.tip);
+      b.classList.toggle('on', !r);
+    }
+
+    setEdges(e) {
+      this.sim.edges = e === 'reflect' ? 'reflect' : 'absorb';
+      this.mediumDirty = true;
+      this.showEdges();
+    }
+
+    showEdges() {
+      document.querySelectorAll('[data-edges]').forEach((b) => {
+        const on = b.dataset.edges === this.sim.edges;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
     }
 
     resize() {
-      this.r2d.resize();
+      for (const v of this.views2d()) v.resize();
       this.r3d.resize();
+      for (const v of this.viewports) if (v.type === 'beam') v.view.resize();
       this.scope.resize();
     }
 
-    bindToolbar() {
+    /** Ribbon: playback, grid and simulation controls. */
+    bindRibbon() {
       // Buttons should not keep focus, or Space would both press them and toggle play.
-      document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b) b.blur(); });
+      document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.closest('.menu-pop') && !b.closest('dialog')) b.blur(); });
+      // Icon-only controls are named by their tooltip text for screen readers.
+      document.querySelectorAll('#ribbon [data-tip]').forEach((el) => {
+        const target = el.matches('button') ? el : el.querySelector('input, select');
+        if (target && !target.getAttribute('aria-label')) target.setAttribute('aria-label', el.dataset.tip);
+      });
       $('#btnPlay').addEventListener('click', () => this.setRunning(!this.running));
       $('#btnStep').addEventListener('click', () => { this.setRunning(false); this.advance(K.STEP_BUTTON_STEPS); });
       $('#btnResetWaves').addEventListener('click', () => this.resetWaves());
       $('#btnClear').addEventListener('click', () => this.clearAll());
-      document.querySelectorAll('#wsSeg button').forEach((b) => b.addEventListener('click', () => this.setWorkspace(b.dataset.workspace)));
-      document.querySelectorAll('#viewSeg button').forEach((b) => b.addEventListener('click', () => this.setView(b.dataset.view)));
-      document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => this.setTool(b.dataset.tool)));
+      this.setRunning(this.running);
 
       // Speed slider is logarithmic: 0..100 -> SPEED_MIN..SPEED_MAX x real time.
       const speed = $('#speed');
@@ -574,7 +815,8 @@
       const gain = $('#gain');
       gain.value = this.gain;
       gain.addEventListener('input', () => { this.gain = +gain.value; });
-      $('#edges').addEventListener('change', (e) => { this.sim.edges = e.target.value; this.mediumDirty = true; });
+      document.querySelectorAll('[data-edges]').forEach((b) => b.addEventListener('click', () => this.setEdges(b.dataset.edges)));
+      this.showEdges();
       $('#span').addEventListener('change', (e) => { this.scopeSpan = +e.target.value; });
       $('#span').value = String(this.scopeSpan);
 
@@ -612,56 +854,85 @@
       }
       $('#tankW').value = this.sim.W;
       $('#tankH').value = this.sim.H;
-      $('#tankFit').addEventListener('click', () => {
-        // Match the tank's aspect ratio to the 2D view, keeping its area.
-        const v = $('#view2d').getBoundingClientRect();
-        const area = this.sim.W * this.sim.H;
-        const aspect = Math.max(0.2, (v.width - 36) / Math.max(1, v.height - 36));
-        this.resizeTank(Math.sqrt(area * aspect), Math.sqrt(area / aspect));
-      });
+      $('#tankFit').addEventListener('click', () => this.fitTank());
 
-      // Grid: spacing, gridline opacity, snapping
-      const gridStep = $('#gridStep'), op = $('#gridOpacity'), opNum = $('#gridOpacityNum');
+      // Grid: shown, opacity, spacing, snapping
+      const gridShow = $('#gridShow'), op = $('#gridOpacity'), gridStep = $('#gridStep');
       const snapMove = $('#snapMove'), snapRot = $('#snapRot'), rotStep = $('#rotStep');
-      const showGrid = () => {
-        gridStep.value = this.grid.step;
-        op.value = opNum.value = Math.round(this.grid.opacity * 100);
-        snapMove.checked = this.grid.snap;
-        snapRot.checked = this.grid.snapRot;
-        rotStep.value = this.grid.rotStep;
+      const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+      this.showGrid = () => {
+        press(gridShow, this.grid.show);
+        op.value = Math.round(this.grid.opacity * 100);
+        op.disabled = !this.grid.show;
+        if (document.activeElement !== gridStep) gridStep.value = this.grid.step;
+        press(snapMove, this.grid.snap);
+        press(snapRot, this.grid.snapRot);
+        if (document.activeElement !== rotStep) rotStep.value = this.grid.rotStep;
         rotStep.disabled = !this.grid.snapRot;
       };
-      showGrid();
+      this.showGrid();
       const numBox = (box, lo, hi, set) => {
         box.addEventListener('input', () => { const v = parseFloat(box.value); if (Number.isFinite(v) && v >= lo && v <= hi) set(v); });
-        box.addEventListener('change', () => { const v = parseFloat(box.value); if (Number.isFinite(v)) set(RT.clamp(v, lo, hi)); showGrid(); });
+        box.addEventListener('change', () => { const v = parseFloat(box.value); if (Number.isFinite(v)) set(RT.clamp(v, lo, hi)); box.blur(); this.showGrid(); });
         box.addEventListener('keydown', (e) => { if (e.key === 'Enter') box.blur(); });
       };
       numBox(gridStep, 2, 200, (v) => { this.grid.step = v; });
-      numBox(opNum, 0, 100, (v) => { this.grid.opacity = v / 100; op.value = v; });
       numBox(rotStep, 0.5, 180, (v) => { this.grid.rotStep = v; });
-      op.addEventListener('input', () => { this.grid.opacity = +op.value / 100; opNum.value = op.value; });
-      snapMove.addEventListener('change', () => { this.grid.snap = snapMove.checked; showGrid(); });
-      snapRot.addEventListener('change', () => { this.grid.snapRot = snapRot.checked; showGrid(); });
+      op.addEventListener('input', () => { this.grid.opacity = +op.value / 100; });
+      gridShow.addEventListener('click', () => this.toggleGrid('show'));
+      snapMove.addEventListener('click', () => this.toggleGrid('snap'));
+      snapRot.addEventListener('click', () => this.toggleGrid('snapRot'));
 
-      // 2D zoom controls
-      const zoomBy = (f) => this.r2d.zoomAt(this.r2d.cssW / 2, this.r2d.cssH / 2, f);
+      // 2D zoom controls (main view)
+      const zoomBy = (f) => this.mainR2d.zoomAt(this.mainR2d.cssW / 2, this.mainR2d.cssH / 2, f);
       $('#zoomIn').addEventListener('click', () => zoomBy(1.25));
       $('#zoomOut').addEventListener('click', () => zoomBy(0.8));
-      $('#zoomFit').addEventListener('click', () => this.r2d.resetView());
-      this.r2d.onViewChange = (z) => { $('#zoomLabel').textContent = Math.round(z * 100) + '%'; };
+      $('#zoomFit').addEventListener('click', () => this.mainR2d.resetView());
+      this.mainR2d.onViewChange = (z) => { $('#zoomLabel').textContent = Math.round(z * 100) + '%'; };
+    }
+
+    /** Flip a grid setting: 'show', 'snap' or 'snapRot'. */
+    toggleGrid(key) {
+      this.grid[key] = !this.grid[key];
+      this.showGrid();
+      this.cursor = null;
+    }
+
+    /** Match the tank's aspect ratio to the main 2D view, keeping its area. */
+    fitTank() {
+      const v = $('#view2d').getBoundingClientRect();
+      const area = this.sim.W * this.sim.H;
+      const aspect = Math.max(0.2, (v.width - 36) / Math.max(1, v.height - 36));
+      this.resizeTank(Math.sqrt(area * aspect), Math.sqrt(area / aspect));
+    }
+
+    /** Tools panel: tool buttons and the curve shape picker. */
+    bindToolsPanel() {
+      document.querySelectorAll('.tool').forEach((b) => b.addEventListener('click', () => this.setTool(b.dataset.tool)));
+      document.querySelectorAll('.curve-shape [data-curve]').forEach((b) => b.addEventListener('click', () => this.setCurveShape(b.dataset.curve)));
+      this.setCurveShape(this.curveShape);
+    }
+
+    /** Dialogs: save preset, colours (wave and custom theme), shortcuts. */
+    bindDialogs() {
+      const name = $('#presetName');
+      const doSave = (download) => {
+        const n = name.value.trim();
+        if (!n) { name.focus(); return; }
+        if (download) this.downloadPreset(n);
+        else if (!this.saveUserPreset(n)) { RT.dialogs.confirm('Could not save', 'The browser refused to store the preset (storage may be full or blocked). Download it as a file instead.', 'OK'); return; }
+        $('#dlgSavePreset').close();
+      };
+      $('#presetSave').addEventListener('click', () => doSave(false));
+      $('#presetDownload').addEventListener('click', () => doSave(true));
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSave(false); } });
 
       // Wave colours
       $('#peakColor').addEventListener('input', (e) => this.setColors({ peak: e.target.value }));
       $('#flatColor').addEventListener('input', (e) => this.setColors({ flat: e.target.value }));
       $('#troughColor').addEventListener('input', (e) => this.setColors({ trough: e.target.value }));
       $('#colorReset').addEventListener('click', () => this.setColors({ ...RT.theme.wave }));
-
-      // Theme, and the Custom theme's colours
-      const themeSel = $('#theme');
-      themeSel.innerHTML = Object.entries(RT.themes).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('');
-      themeSel.value = RT.themeName;
-      themeSel.addEventListener('change', () => this.setTheme(themeSel.value));
+      // Custom theme colours
       const customIds = { bg: '#cBg', panel: '#cPanel', text: '#cText', accent: '#cAccent' };
       const setCustom = (c) => {
         RT.setCustomColors(c);
@@ -672,14 +943,149 @@
       $('#cReset').addEventListener('click', () => setCustom({ ...RT.customDefaults }));
       this.showCustomTheme();
       this.setColors(this.colors);
+      $('#shortcutsBody').innerHTML = this.shortcutsHtml();
+    }
 
-      const preset = $('#preset');
-      this.fillPresets();
-      preset.addEventListener('change', () => {
-        if (preset.value) this.loadPreset(preset.value);
-        preset.value = '';
-        preset.blur();
-      });
+    openSavePreset() {
+      const n = $('#presetName');
+      const base = { tank: 'My stationary preset', doppler: 'My Doppler preset', farfield: 'My far-field preset' }[this.ws];
+      n.value = base;
+      RT.dialogs.open('#dlgSavePreset');
+      n.select();
+    }
+
+    openColors() {
+      this.showCustomTheme();
+      this.setColors(this.colors);
+      RT.dialogs.open('#dlgColors');
+    }
+
+    /** Help > Keyboard shortcuts: the dialog's tables. */
+    shortcutsHtml() {
+      const k = (...keys) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ');
+      const table = (title, rows) => `<h3>${title}</h3><table class="keys">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+      return table('General', [
+        [k('Space'), 'Play / pause'],
+        [k('1') + ' ' + k('2') + ' ' + k('3'), '2D view, 3D view, split'],
+        [k('+') + ' ' + k('−') + ' ' + k('0'), 'Zoom the 2D view in, out, fit'],
+        [k('[') + ' ' + k(']') + ' ' + k('\\'), 'Show or hide the tools, Properties and waveform panels'],
+        [k('Ctrl', 'S'), 'Save preset'],
+        [k('?'), 'This list'],
+      ]) + table('Editing', [
+        [k('V') + ' ' + k('M') + ' ' + k('O') + ' ' + k('D'), 'Select, box select, lasso select, delete tool'],
+        [k('Delete') + ' / ' + k('Backspace'), 'Delete the selection'],
+        [k('Ctrl', 'D'), 'Duplicate the selection'],
+        [k('Ctrl', 'A'), 'Select everything'],
+        [k('Q') + ' / ' + k('E'), 'Rotate the selection anticlockwise / clockwise'],
+        [k('Esc'), 'Cancel a drawing, or deselect'],
+        [k('Alt') + ' + drag', 'Place or move without snapping'],
+        [k('Shift') + ' + click', 'Add to the selection; keep a placing tool active'],
+      ]) + table('Create', [
+        [k('P') + ' ' + k('W') + ' ' + k('A') + ' ' + k('H') + ' ' + k('K') + ' ' + k('I'), 'Sources: point, line, linear array, headlight, laser, on a curve'],
+        [k('R') + ' ' + k('Y') + ' ' + k('T'), 'Detectors: receiver, receiver array, on a curve'],
+        [k('L') + ' ' + k('B') + ' ' + k('X') + ' ' + k('C') + ' ' + k('N') + ' ' + k('U'), 'Obstacles: line, parabola, box, circle, lens, freehand (Doppler: Shift+L, Shift+C)'],
+        [k('L') + ' ' + k('C') + ' ' + k('G') + ' ' + k('F'), 'Doppler paths: line, circle, pen, free draw'],
+        [k('Enter') + ' / double-click', 'Finish a pen curve'],
+        [k('Backspace'), 'While drawing with the pen: remove the last point'],
+      ]) + table('Mouse in the 2D view', [
+        ['Drag an object', 'Move it (with everything selected)'],
+        ['Drag a white square / the round dot', 'Resize / rotate'],
+        ['Drag a tank-edge grip', 'Resize the tank'],
+        ['Right-click', 'Delete the object (while drawing: cancel)'],
+        ['Wheel', 'Zoom about the pointer'],
+        ['Drag empty water (zoomed in) or middle-drag', 'Pan'],
+        ['Double-click empty water', 'Fit the view'],
+      ]);
+    }
+
+    /** The menu bar's menus (read each time a menu opens). */
+    menuDefinition() {
+      const tool = (label, t, key) => ({ label, key, checked: this.tool === t, radio: true, action: () => this.setTool(t) });
+      const curveItems = (t) => [['line', 'Line'], ['circle', 'Circle'], ['pen', 'Pen'], ['free', 'Free draw']].map(([sh, lab]) => ({
+        label: lab, checked: this.tool === t && this.curveShape === sh, radio: true,
+        action: () => { this.setCurveShape(sh); this.setTool(t); },
+      }));
+      const doppler = this.ws === 'doppler';
+      const obKey = (k) => (doppler && (k === 'L' || k === 'C') ? 'Shift+' + k : k);
+      return [
+        { id: 'file', label: 'File', items: () => {
+          const mine = this.userPresets().filter((p) => p.ws === this.ws);
+          return [
+            { label: 'Restore defaults…', action: () => this.restoreDefaults() },
+            { sep: true },
+            { label: 'Save preset…', key: 'Ctrl+S', action: () => this.openSavePreset() },
+            { label: 'Load preset', sub: () => [
+              { header: `${WORKSPACES[this.ws].label} presets` },
+              ...this.workspacePresets().map(([k, p]) => ({ label: p.label, action: () => this.loadPreset(k) })),
+              { header: 'Saved in this browser' },
+              ...(mine.length ? mine.map((p) => ({ label: p.name, action: () => this.applyPresetRecord(p) })) : [{ label: 'None yet', disabled: true }]),
+              { sep: true },
+              { label: 'From file…', action: () => this.loadPresetFile() },
+            ] },
+            { label: 'Delete saved preset', disabled: !mine.length, sub: () => mine.map((p) => ({ label: p.name, action: () => this.deleteUserPreset(p.name, p.ws) })) },
+          ];
+        } },
+        { id: 'edit', label: 'Edit', items: () => [
+          tool('Select / move', 'select', 'V'),
+          tool('Box select', 'boxsel', 'M'),
+          tool('Lasso select', 'lasso', 'O'),
+          tool('Delete tool', 'delete', 'D'),
+          { sep: true },
+          { label: 'Delete selection', key: 'Del', disabled: !this.selection.length, action: () => this.removeMany(this.selection) },
+          { label: 'Duplicate selection', key: 'Ctrl+D', disabled: !this.selection.length, action: () => this.duplicateSelection() },
+          { label: 'Select all', key: 'Ctrl+A', disabled: !this.objects.length, action: () => this.setSelection(this.objects) },
+        ] },
+        { id: 'view', label: 'View', items: () => [
+          { label: '2D top', key: '1', checked: this.view === '2d', radio: true, action: () => this.setView('2d') },
+          { label: '3D', key: '2', checked: this.view === '3d', radio: true, action: () => this.setView('3d') },
+          { label: 'Split (2D and 3D)', key: '3', checked: this.view === 'split', radio: true, action: () => this.setView('split') },
+          { sep: true },
+          { label: 'Add viewport', disabled: this.viewports.length >= 2, sub: [
+            { label: '2D view', action: () => this.addViewport('2d') },
+            { label: 'Beam pattern (far field)', action: () => this.addViewport('beam') },
+          ] },
+          { label: 'Close extra viewports', disabled: !this.viewports.length, action: () => { for (const v of [...this.viewports]) this.removeViewport(v); } },
+          { label: 'Beam pattern on the tank', checked: this.beam.overlay, action: () => { this.beam.overlay = !this.beam.overlay; this.farfield.reset(); } },
+          { sep: true },
+          { label: 'Gridlines', checked: this.grid.show, action: () => this.toggleGrid('show') },
+          { label: 'Tools panel', key: '[', checked: !$('#tools').classList.contains('collapsed'), action: () => this.togglePanel('tools') },
+          { label: 'Properties panel', key: ']', checked: !$('#inspector').classList.contains('collapsed'), action: () => this.togglePanel('inspector') },
+          { label: 'Waveform panel', key: '\\', checked: !$('#scopePanel').classList.contains('collapsed'), action: () => this.togglePanel('scope') },
+          { sep: true },
+          { label: 'Zoom in', key: '+', action: () => this.mainR2d.zoomAt(this.mainR2d.cssW / 2, this.mainR2d.cssH / 2, 1.25) },
+          { label: 'Zoom out', key: '−', action: () => this.mainR2d.zoomAt(this.mainR2d.cssW / 2, this.mainR2d.cssH / 2, 0.8) },
+          { label: 'Fit tank in view', key: '0', action: () => this.mainR2d.resetView() },
+        ] },
+        { id: 'create', label: 'Create', items: () => [
+          { label: 'Sources', sub: () => [
+            tool('Point', 'point', 'P'), tool('Line (plane wave)', 'linesrc', 'W'), tool('Linear array', 'array', 'A'),
+            tool('Parabolic headlight', 'headlight', 'H'), tool('Laser', 'laser', 'K'),
+            { label: 'On a curve', key: 'I', sub: () => curveItems('curvesrc') },
+          ] },
+          { label: 'Detectors', sub: () => [
+            tool('Receiver', 'receiver', 'R'), tool('Receiver array', 'rxarray', 'Y'),
+            { label: 'On a curve', key: 'T', sub: () => curveItems('curverx') },
+          ] },
+          { label: 'Obstacles', sub: () => [
+            { label: 'Material', sub: () => Object.entries(RT.MATERIALS).map(([k, m]) => ({ label: m.label, checked: $('#material').value === k, radio: true, action: () => { $('#material').value = k; } })) },
+            { sep: true },
+            tool('Line', 'line', obKey('L')), tool('Parabola', 'parabola', 'B'), tool('Box', 'box', 'X'),
+            tool('Circle', 'circle', obKey('C')), tool('Lens', 'lens', 'N'), tool('Freehand', 'freeform', 'U'),
+          ] },
+          { label: 'Paths', disabled: !doppler, title: doppler ? '' : 'Paths are drawn in the Doppler workspace', sub: () => [
+            tool('Line', 'dline', 'L'), tool('Circle', 'dcircle', 'C'), tool('Pen', 'pen', 'G'), tool('Free draw', 'free', 'F'),
+          ] },
+        ] },
+        { id: 'workspace', label: 'Workspace', items: () => WS_ORDER.map((k) => ({ label: WORKSPACES[k].label, checked: this.ws === k, radio: true, action: () => this.setWorkspace(k) })) },
+        { id: 'prefs', label: 'Preferences', items: () => [
+          { label: 'Theme', sub: () => Object.entries(RT.themes).map(([k, t]) => ({ label: t.label, checked: RT.themeName === k, radio: true, action: () => this.setTheme(k) })) },
+          { label: 'Colours…', action: () => this.openColors() },
+        ] },
+        { id: 'help', label: 'Help', items: () => [
+          { label: 'Keyboard shortcuts', key: '?', action: () => RT.dialogs.open('#dlgShortcuts') },
+          { label: 'User manual', action: () => window.open('docs/USER_MANUAL.md', '_blank', 'noopener') },
+        ] },
+      ];
     }
 
     pointerGrid(e) {
@@ -814,20 +1220,26 @@
       this.draft = null;
     }
 
-    /** Pointer down with a draw tool: start (or extend) a path drawing. */
+    /** A grid point for drawing: snapped when snapping is on (and Alt is not held), kept in the tank. */
+    drawPoint(gx, gy, e) {
+      const free = e && e.altKey;
+      return [this.snapPos(gx, this.sim.W - 1, free), this.snapPos(gy, this.sim.H - 1, free)];
+    }
+
+    /** Pointer down with a draw tool: start (or extend) a drawing. */
     drawDown(tool, gx, gy, e) {
-      const W = this.sim.W - 1, H = this.sim.H - 1;
-      const p = [this.snapPos(gx, W, e.altKey), this.snapPos(gy, H, e.altKey)];
+      const spec = DRAW_TOOLS[tool];
+      const shape = spec.shape || this.curveShape, target = spec.target;
+      const p = this.drawPoint(gx, gy, e);
       const keep = e.shiftKey;
-      const shape = DRAW_TOOLS[tool];
-      if (shape === 'line') this.draft = { shape, a: p, b: p.slice(), keep };
-      else if (shape === 'circle') this.draft = { shape, c: p, r: 0, keep };
-      else if (shape === 'free') this.draft = { shape, pts: [[RT.clamp(gx, 0, W), RT.clamp(gy, 0, H)]], keep };
+      if (shape === 'line') this.draft = { shape, target, a: p, b: p.slice(), keep };
+      else if (shape === 'circle') this.draft = { shape, target, c: p, r: 0, keep };
+      else if (shape === 'free') this.draft = { shape, target, pts: [p], keep, alt: e.altKey };
       else {
-        if (!this.draft || this.draft.shape !== 'pen') this.draft = { shape: 'pen', anchors: [], keep };
+        if (!this.draft || this.draft.shape !== 'pen' || this.draft.target !== target) this.draft = { shape: 'pen', target, anchors: [], keep };
         const d = this.draft, A = d.anchors;
         if (A.length >= 3) {
-          // Clicking the first anchor closes the path (a loop needs three points).
+          // Clicking the first anchor closes the curve (a loop needs three points).
           const [fx, fy] = this.r2d.toScreen(A[0].x, A[0].y), [sx, sy] = this.r2d.toScreen(gx, gy);
           if (Math.hypot(fx - sx, fy - sy) < 9) { d.closed = true; this.finishPen(); return; }
         }
@@ -842,7 +1254,7 @@
       const d = this.draft;
       if (!d) return;
       const W = this.sim.W - 1, H = this.sim.H - 1;
-      if (d.shape === 'line') d.b = [this.snapPos(gx, W, e.altKey), this.snapPos(gy, H, e.altKey)];
+      if (d.shape === 'line') d.b = this.drawPoint(gx, gy, e);
       else if (d.shape === 'circle') {
         let r = Math.hypot(gx - d.c[0], gy - d.c[1]);
         if (this.grid.snap && !e.altKey) r = Math.round(r / this.grid.step) * this.grid.step;
@@ -850,6 +1262,7 @@
       } else if (d.shape === 'free') {
         const last = d.pts[d.pts.length - 1];
         if (Math.hypot(gx - last[0], gy - last[1]) >= 0.8) d.pts.push([RT.clamp(gx, 0, W), RT.clamp(gy, 0, H)]);
+        d.alt = e.altKey;
       } else if (d.shape === 'pen' && d.dragging) {
         // Dragging out from a new anchor pulls symmetric Bezier handles.
         const a = d.anchors[d.anchors.length - 1];
@@ -867,12 +1280,20 @@
       if (d.shape === 'line') ok = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) >= 3;
       else if (d.shape === 'circle') ok = d.r >= 3;
       else if (d.shape === 'free') {
+        // A freehand stroke starts on the grid (when snapping) and ends on it too.
+        const last = d.pts[d.pts.length - 1];
+        if (this.grid.snap && !d.alt) d.pts[d.pts.length - 1] = this.drawPoint(last[0], last[1]);
         d.pts = RT.paths.simplify(d.pts, 0.6);
         let L = 0;
         for (let i = 1; i < d.pts.length; i++) L += Math.hypot(d.pts[i][0] - d.pts[i - 1][0], d.pts[i][1] - d.pts[i - 1][1]);
         ok = d.pts.length >= 2 && L >= 3;
+        // A freehand obstacle that ends near its start closes into a shape.
+        if (ok && d.target === 'freeform' && d.pts.length >= 4) {
+          const [a, b] = [d.pts[0], d.pts[d.pts.length - 1]];
+          if (Math.hypot(a[0] - b[0], a[1] - b[1]) <= Math.max(8, 0.08 * L)) { d.pts.pop(); d.closed = true; }
+        }
       }
-      if (ok) this.createPath(d);
+      if (ok) this.createDrawn(d);
       else this.draft = null;
     }
 
@@ -888,13 +1309,24 @@
         A.push(a);
       }
       d.anchors = A;
-      if (A.length >= 2) this.createPath(d);
+      if (A.length >= 2) this.createDrawn(d);
       else this.draft = null;
     }
 
-    createPath(d) {
-      const { x, y, opts } = RT.paths.fromDrawing(d);
-      const o = O.create('path', x, y, opts);
+    /** Turn a finished drawing into its object: a path, a curve array or a freehand obstacle. */
+    createDrawn(d) {
+      let o;
+      if (d.target === 'freeform') {
+        const xs = d.pts.map((p) => p[0]), ys = d.pts.map((p) => p[1]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        o = O.create('freeform', cx, cy, { pts: d.pts.map(([x, y]) => [x - cx, y - cy]), closed: !!d.closed, material: $('#material').value });
+      } else if (d.target === 'curvesrc' || d.target === 'curverx') {
+        const { x, y, opts } = RT.paths.fromDrawing(d, 'start');
+        o = O.create(d.target, x, y, opts);
+      } else {
+        const { x, y, opts } = RT.paths.fromDrawing(d);
+        o = O.create('path', x, y, opts);
+      }
       this.draft = null;
       this.add(o);
       this.select(o);
@@ -918,22 +1350,25 @@
       this.setSelection(this.lassoAdd ? [...this.selection, ...hits] : hits);
     }
 
-    bindCanvas() {
-      const c = $('#c2d');
+    /** Pointer editing in a 2D view (the main one or an extra viewport). */
+    bindCanvas(c, view) {
       c.addEventListener('contextmenu', (e) => e.preventDefault());
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
+        this.r2d = view;
         const r = c.getBoundingClientRect();
         // Pinch-zoom on trackpads arrives as ctrl+wheel with small deltas.
         const k = e.ctrlKey ? 0.01 : 0.0015;
         this.r2d.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * k));
       }, { passive: false });
       c.addEventListener('dblclick', (e) => {
-        if (this.tool === 'pen') { this.finishPen(); return; }
+        this.r2d = view;
+        if (this.draft && this.draft.shape === 'pen') { this.finishPen(); return; }
         const [gx, gy] = this.pointerGrid(e);
         if (this.tool === 'select' && !this.pick(gx, gy)) this.r2d.resetView();
       });
       c.addEventListener('pointerdown', (e) => {
+        this.r2d = view;
         // Give keyboard shortcuts back to the tank (canvas is not focusable).
         if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
         const [gx, gy] = this.pointerGrid(e);
@@ -1005,12 +1440,19 @@
         }
       });
       c.addEventListener('pointermove', (e) => {
+        if (!this.drag) this.r2d = view;
+        else if (this.r2d !== view) return; // a drag belongs to the view it started in
         const [gx, gy] = this.pointerGrid(e);
         const d = this.drag;
+        if (DRAW_TOOLS[this.tool]) {
+          // Where the next point goes (snapped while snapping is on).
+          const [sx, sy] = this.drawPoint(gx, gy, e);
+          this.cursor = { x: sx, y: sy, snapped: this.grid.snap && !e.altKey, view };
+        }
         if (!d) {
           const picking = this.tool === 'select' || this.tool === 'delete';
           this.r2d.hover = picking ? this.pick(gx, gy) : null;
-          if (this.draft && this.draft.shape === 'pen') this.draft.hover = [gx, gy];
+          if (this.draft && this.draft.shape === 'pen') this.draft.hover = this.cursor ? [this.cursor.x, this.cursor.y] : [gx, gy];
           if (this.tool === 'select') {
             const grip = this.pickTankGrip(e);
             c.style.cursor = this.pickHandle(e) ? 'grab' : grip ? grip.cursor : this.r2d.hover ? 'move' : this.r2d.zoom > 1 ? 'grab' : 'default';
@@ -1074,13 +1516,18 @@
       };
       c.addEventListener('pointerup', end);
       c.addEventListener('pointercancel', end);
-      c.addEventListener('pointerleave', () => { this.r2d.hover = null; });
+      c.addEventListener('pointerleave', () => { view.hover = null; if (this.cursor && this.cursor.view === view) this.cursor = null; });
     }
 
     bindKeys() {
       window.addEventListener('keydown', (e) => {
         const tag = (e.target.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+        if (document.querySelector('dialog[open]') || this.menubar.isOpen) return;
+        if (e.target.closest && e.target.closest('#menus')) return;
+        if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); this.openSavePreset(); return; }
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); this.setSelection(this.objects); return; }
+        if (e.key === '?') { RT.dialogs.open('#dlgShortcuts'); return; }
         // While drawing with the pen: Enter finishes, Backspace removes the last point, Esc cancels.
         if (this.draft && this.draft.shape === 'pen') {
           if (e.key === 'Enter') { e.preventDefault(); this.finishPen(); return; }

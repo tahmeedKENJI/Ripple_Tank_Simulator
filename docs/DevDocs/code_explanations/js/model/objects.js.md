@@ -16,20 +16,21 @@ this file holds every function that interprets those records:
 - **saving and restoring** records.
 
 It reads `RT.const`, `RT.theme` and the `RT.Simulation` arrays; it never touches
-the DOM. Doppler Zone paths are a type here too, but their geometry and motion
-live in [paths.js](paths.js.md); the functions below delegate to `RT.paths`
-for them.
+the DOM. Drawn curves (Doppler paths and curve arrays) are types here too, but
+their geometry and motion live in [paths.js](paths.js.md); the functions below
+delegate to `RT.paths` for them.
 
 ## Exports
 
 | Name | Meaning |
 |---|---|
 | `RT.TYPES` | Type table (below). |
-| `RT.MATERIALS` | `{ reflective: {id: 1}, opaque: {id: 2}, refractive: {id: 3} }` with labels. |
+| `RT.MATERIALS` | `{ reflective: {id: 1}, opaque: {id: 2}, refractive: {id: 3}, partial: {id: 4} }` with labels (and `short` for partial). |
 | `RT.signal(src, t, only)` | A source's drive at time t. |
+| `RT.chirp(src, ts)` | A chirp's drive, `ts` seconds after the source was switched on. |
 | `RT.tonesOf(src)` | A source's tones, main tone first. |
 | `RT.MAX_TONES` | 8 extra tones per source. |
-| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, syncPathKind, blob, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY` |
+| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, syncPathKind, blob, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, obstacleCells, sheetSigma, isThin, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY, isCurve, isRxArray, insidePoly, strokeSegments` |
 
 ## Records
 
@@ -41,13 +42,13 @@ for them.
 |---|---|
 | `id` | Unique number (also keys the waveform recorder). |
 | `type` | Key in `TYPES`. |
-| `kind` | `'source'`, `'receiver'` or `'obstacle'`; for paths, `'source'`, `'receiver'` or `'path'` depending on what they carry. |
+| `kind` | `'source'`, `'receiver'` or `'obstacle'`; for paths, `'source'`, `'receiver'`, `'obstacle'` or `'path'` depending on what they carry. |
 | `name` | S1…, R1…, or "Box 1" style for obstacles. Editable. |
 | `x`, `y` | Pivot position in cells. |
 | `angle` | Radians. |
 | `colorIndex`, `color` | Sources and receivers: palette index and the resolved colour. |
 | `start` | Sources: simulation time the source was switched on (envelope origin). |
-| `material`, `n` | Obstacles: material key and refractive index. |
+| `material`, `n`, `reflect` | Obstacles: material key, refractive index, and reflectivity (% of the amplitude, partly reflective material). |
 
 ### Types and their parameters
 
@@ -65,11 +66,18 @@ for them.
 | `box` | obstacle | `w` 60, `h` 40 |
 | `circle` | obstacle | `r` 25 |
 | `lens` | obstacle | `aperture` 110, `thickness` 34 |
-| `path` | path / source / receiver | Shape: `shape` `'line'`/`'circle'`/`'pen'`/`'free'`, `pts`, `r`, `anchors`, `closed` (see [paths.js](paths.js.md)). Carrier: `carries` `'none'`/`'source'`/`'receiver'`, `motion` `'constant'`/`'accel'`, `speed` 100 (mm/s), `accel` 50 (mm/s²), `replay` `'sweep'`/`'oscillate'`, `direction` `'forward'`/`'reverse'`, plus every source field. |
+| `freeform` | obstacle | `pts` (local, pivot at the drawing's centre), `closed` false, `fill` `'filled'` / `'outline'`, `thickness` 3 |
+| `curvesrc` | source | Curve fields (`shape`, `pts`, `r`, `anchors`, `closed`, `pivotAt` `'start'`), `elements` 8, `phasing` `'none'` / `'steer'`, `steer` 0 (degrees), plus every source field |
+| `curverx` | receiver | Curve fields, `elements` 16, `display` `'stacked'` / `'image'` |
+| `path` | path / source / receiver | Shape: `shape` `'line'`/`'circle'`/`'pen'`/`'free'`, `pts`, `r`, `anchors`, `closed` (see [paths.js](paths.js.md)). Carrier: `carries` `'none'`/`'source'`/`'receiver'`/`'obstacle'`, `motion` `'constant'`/`'accel'`, `speed` 100 (mm/s), `accel` 50 (mm/s²), `replay` `'sweep'`/`'oscillate'`, `direction` `'forward'`/`'reverse'`, every source field, and the carried obstacle (`CARRIED_OBSTACLE`): `obShape` `'line'`/`'box'`/`'circle'`, `obLen` 40, `obThick` 4, `obW` 30, `obH` 20, `obR` 12, `material`, `n`, `reflect`. |
 
 Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
-(degrees), `wave` `'sine'` / `'pulse'`, `repeat` 1 (s), `tones` [] (each
-`{ freq, amp, phase }`). Obstacles get `material` `'reflective'` and `n` 1.5.
+(degrees), `wave` `'sine'` / `'pulse'` / `'chirp'`, `repeat` 1 (s), `tones` []
+(each `{ freq, amp, phase }`), `chirpTo` 30 (Hz), `chirpLen` 0.5 (s).
+Obstacles get `material` `'reflective'`, `n` 1.5 and `reflect` 50.
+
+`isCurve(o)` is true for `path`, `curvesrc` and `curverx`; `isRxArray(o)` for
+`rxarray` and `curverx` (receivers with one waveform channel per element).
 
 ## Creating, naming, colouring
 
@@ -78,12 +86,13 @@ Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
   whatever they carry). `resetCounters()` restarts them (used by Clear tank).
 - **`syncPathKind(o)`**: sets a path's `kind` from `carries`. When a path
   starts carrying a source or receiver it takes the next colour in that
-  sequence (advancing the S or R counter); carrying nothing, it loses its
-  colour. Called by `create()` and by `app.objectChanged()`.
+  sequence (advancing the S or R counter); carrying nothing or an obstacle,
+  it loses its colour. Called by `create()` and by `app.objectChanged()`.
 - **`create(type, x, y, opts)`**: new record with the next id, a name, a
   colour, kind-specific fields, then `opts` merged over the top
   (`opts.angleDeg` is converted to `angle`). Each source gets its **own copy**
-  of `tones` (a shared default array once leaked edits between sources).
+  of `tones` (a shared default array once leaked edits between sources), and
+  every curve its own copy of `pts` and `anchors`.
 - **`clone(o)`**: deep copy with a new id and name.
 - **`recolor(objects)`**: reassigns colours from the current palette after a
   theme change (sources and receivers, including path carriers).
@@ -102,6 +111,13 @@ Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
 
 - returns 0 before `src.start` or if no tone has a positive frequency;
 - `fmin` = the lowest positive tone frequency;
+- **chirp**: `chirp(src, t − start)` for the main tone; extra tones (`only`
+  > 0) return 0. Within each repeat period `max(repeat, chirpLen)`, for
+  `tp ≤ chirpLen`: `amp · env · sin(2π(f0·tp + (f1 − f0)·tp²/(2T)) + phase)`,
+  a linear sweep from `freq` to `chirpTo` over `T = chirpLen`, with
+  raised-cosine fades at both ends lasting `min(T/4, 1.5 / min(f0, f1))`;
+  silent for the rest of the period. Measured: the zero-crossing frequency
+  follows `f0 + (f1 − f0)·t/T` to within 0.05 Hz.
 - **pulse**: time within the period `tp = (t − start) mod repeat`; each tone
   contributes `amp · exp(−z²) · sin(2πf(tp − tc) + phase)` with
   `tc = 1.5 / fmin` and `z = (tp − tc)·f / 0.55`;
@@ -123,25 +139,74 @@ Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
   normalised by its slope, compared with half the thickness.
 - **`insideLocal(o, lx, ly, pad)`**: point-in-shape for line (capsule), parabola
   (opening towards +x, vertex at the pivot), headlight shell (vertex at −focal,
-  so the pivot is the focus), box, circle and lens; `pad` grows the shape.
+  so the pivot is the focus), box, circle, lens and freehand (within half the
+  thickness of the stroke, or inside it when it is closed and filled); `pad`
+  grows the shape.
+- **`insidePoly(x, y, pts)`**: even-odd point-in-polygon.
+- **`strokeSegments(o)`**, **`strokeDistance(o, lx, ly)`** (private): a
+  freehand stroke's segments (with the closing one when closed) and the
+  distance to them.
 - **`boundRadius(o)`**: a radius that contains the shape; limits rasterising
   and drawing to nearby cells.
 - **`spanLength(o)`**: a line source's length, or 2 × the tank diagonal when it
   spans the tank.
 - **`elementPositions(o)`**: world positions of a receiver array's elements,
-  evenly spaced along local y, element 1 at −length/2.
+  evenly spaced along local y, element 1 at −length/2; for `curverx`,
+  `RT.paths.elementPoints(o)`.
 - **`laserHalfHeight(o)`**, **`LASER_BODY`** (26 mm): the laser housing's size,
   shared with the renderer and hit test.
 
-## Rasterising: `rasterize(sim, objects)`
+## Rasterising
+
+### `obstacleCells(sim, o, moving = false)`
+
+The cells one obstacle covers at its current pose, and the media values for
+each, as parallel arrays `{ cells, mat, c2, absorb, pdamp, opaque }`. Used by
+`rasterize` for every static obstacle and by `paths.stampObstacles` for
+moving ones (any record with an obstacle's fields works, which is how a
+carried obstacle is drawn in).
+
+1. Visit the cells inside `boundRadius` and test `insideLocal`, or, for a
+   partly reflective wall, `sheetHit` (below).
+2. For partly reflective solids and moving opaque obstacles, compute each
+   cell's depth below the surface (1 = touching water) by stepping inward
+   from the boundary, up to 8 cells.
+3. For each cell: `mat` = material id; `c2` = `C2 / n²` if refractive (n
+   clamped to `N_MIN`–`N_MAX`) else `C2`; and by material:
+
+| Material | Values |
+|---|---|
+| reflective | `mat` 1 (the solver holds `p` at 0) |
+| opaque | `opaque = OPAQUE_DAMP` (blurred later by the solver); when moving, `absorb = OPAQUE_DAMP · (depth/3)²` instead (an unblurred ramp) |
+| refractive | `c2 = C2 / n²` |
+| partial, wall (`isThin`: line, parabola, open or outline freehand) | `pdamp = sheetSigma(R) / width` on a one-cell sheet along the centre line |
+| partial, solid (box, circle, lens, filled freehand) | skin (depth 1): `pdamp = sheetSigma(R)`; inside: `absorb = OPAQUE_DAMP · ((depth − 1)/4)²` |
+
+### Partly reflective material
+
+- **`sheetSigma(R)`** = `SHEET_CAL · R / (1 − R)` (R clamped to 0–0.995,
+  `SHEET_CAL` = 1): the total p-only damping that makes a thin layer reflect
+  a fraction R of the amplitude (a thin shunt reflects *s* / (1 + *s*) at
+  Courant 0.5, see [simulation.js](../core/simulation.js.md)). The measured
+  calibration needed no correction.
+- **`sheetHit(o, lx, ly)`** (private): for a thin shape, whether the cell
+  lies on a one-cell sheet along the centre curve. The sheet's width is
+  `|nx| + |ny|` of the curve's world normal (1 for axis-aligned, √2 at 45°),
+  so it never has diagonal gaps; it returns that width (or 0), and the
+  damping is divided by it so the damping summed across the sheet is the same
+  at every angle. The drawn thickness of a partly reflective wall does not
+  change its physics.
+- **`isThin(o)`**: walls let the rest through; solids absorb it.
+
+### `rasterize(sim, objects)`
 
 1. `sim.resetMedium()`.
 2. For each obstacle, and each headlight (its reflector, always reflective),
-   visit the cells inside `boundRadius` and test `insideLocal`. For a hit:
-   `mat` = material id; `wall` = 1 if reflective; `c2` = `C2 / n²` if
-   refractive (n clamped to `N_MIN`–`N_MAX`) else `C2`; `opaque` =
-   `OPAQUE_DAMP` if opaque else 0. Later objects overwrite earlier ones.
+   write `obstacleCells` into the media. Later objects overwrite earlier ones.
 3. `sim.finalizeMedium()`.
+
+Moving obstacles are not rasterised here: the app stamps them on top
+afterwards (`paths.stampObstacles`).
 
 ## Emitters: `buildElements(sim, objects)`
 
@@ -169,6 +234,7 @@ gain, and optionally the single tone it carries.
 | `array` | One blob per element along local y. `gain = 1.5 × min(1, spacing/12)` so dense arrays behave as a continuous line. Steering: `delay = y·sin(steer)/c`, shifted so the smallest is 0. |
 | `linesrc` | Per tone i (skipping silent tones): `g = lineGain(f) = LINE_GAIN × (f·DT)/(15/600)` (`LINE_GAIN` = 0.06; the drive is referenced to cycles per step, so it equals `0.06 × f/15` at the default wave speed and gives the same amplitude at any speed). *Both*: one strip, gain 1.7g. *Forward*: a front strip (gain g) and a rear strip λ/4 behind (gain −g, delay λ/(4c)), each tagged `tone: i`. |
 | `path` (carrying a source) | One blob at the carrier's current position, gain 1.5, tagged `mover: o`. `RT.paths.advanceAll()` replaces its cells before every step as the carrier moves. |
+| `curvesrc` | One blob per element (`RT.paths.elementPoints`), gain 1.5 each (every element is a full point source). With `phasing: 'steer'`, delay = (element position − pivot) · û / c, where û points at `angle + steer`, shifted so the smallest is 0: elements further along the steering direction fire later. |
 | `laser` | Per tone: front rows at x = 0 and rear rows at x = −λ/4, same gains and rear delay as the line source. Collimated: rows merged into one element per strip. Focused: one element per row, delayed by `(R_max − √(F² + y²))/c` so all rows arrive at the focus together (`R_max` = the largest distance). |
 
 ### Why the rear strip
@@ -201,7 +267,8 @@ record from the pointer's local and world position.
 | `parabola` | Rim (aperture), focus (focal length); rotate dot. |
 | `headlight` | Rim (aperture), vertex (focal length); rotate dot. |
 | `laser` | Both ends of the face (width); focus (focused only); rotate dot behind the housing. |
-| `path` | Delegated to `RT.paths.handles(o)`: line ends, circle radius, pen anchors and their Bézier handles. |
+| `freeform` | Rotate dot only. |
+| `path`, `curvesrc`, `curverx` | Delegated to `RT.paths.handles(o)`: line ends, circle radius, pen anchors and their Bézier handles (curve arrays have none at their start, which is the pivot). |
 
 `rotateAt(lx, ly, offset)` (private) makes a rotate handle: the angle becomes
 the pointer's direction from the pivot minus `offset`, wrapped into ±180°. The
@@ -215,6 +282,7 @@ loose (up to 2000 mm); the inspector schema is stricter.
 - Headlight: near the pivot or on the shell.
 - Laser: inside the housing rectangle (grown by `tol`).
 - Path: within `tol + 2` of the curve, or near its carrier.
+- Curve arrays: within `tol + 3` of the curve.
 - Obstacles: `insideLocal` with `pad = tol`.
 
 The app converts a 7 px tolerance into cells and ranks candidates (receivers
@@ -232,12 +300,20 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 For paths, **Carries** comes first; with a source the source fields follow;
 then, while it carries something, **Velocity**, **Speed** (0 to `RT.paths.VMAX`, twice the wave speed),
 **Acceleration** (−1000 to 1000 mm/s², acceleration only), **Replay**,
-**Direction**, and **Radius** for circles.
+**Direction**, **Radius** for circles, and while it carries an obstacle,
+**Obstacle** (shape) with its sizes, then **Material**, **Refr. index** and
+**Reflectivity** (the path's kind is then `'obstacle'`).
 
-Order for other objects: source fields (frequency 3–`FREQ_MAX` (100) Hz, amplitude 0–3, phase ±180°, waveform,
-pulse interval 0.1–3 s), then type fields, then material and index for
-obstacles, then shape sizes, then `angleDeg` (rotation, ±180°) for every type
-except point, receiver and circle. Size maxima scale with the tank: `big` =
+Curve arrays start with **Sources** / **Receivers** (1–64); sources then have
+the source fields, **Phasing** and **Steer to** (±180°); receivers
+**Waveforms**; both **Radius** for circles.
+
+Order for other objects: source fields (frequency 3–`FREQ_MAX` (100) Hz,
+amplitude 0–3, phase ±180°, waveform, sweep-to and sweep time for chirps,
+repeat interval 0.1–6 s for pulses and chirps), then type fields, then
+material, index and reflectivity (0–99%) for obstacles, then shape sizes
+(freehand: thickness, and Shape when closed), then `angleDeg` (rotation,
+±180°) for every type except point, receiver and circle. Size maxima scale with the tank: `big` =
 1.5 × the larger side, `D/2`, or 0.8 × `D`. `setTank(W, H)` keeps the module's
 copy of the tank size current.
 

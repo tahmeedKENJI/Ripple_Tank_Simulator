@@ -184,6 +184,9 @@
       ctx.clip();
       for (const o of objs) this.drawObject(o, app.isSelected(o), o === this.hover);
       if (app.draft) this.drawDraft(app.draft);
+      if (app.cursor && app.cursor.view === this) this.drawCursor(app.cursor);
+      if (app.ws === 'farfield' && app.selected) this.drawFarFieldDistance(app.selected);
+      if (app.beam.overlay && app.beamPattern) this.drawBeamOverlay(app.beamPattern);
       ctx.restore();
       if (app.selected) this.drawHandles(app.selected);
       if (app.marquee) this.drawMarquee(app.marquee);
@@ -199,7 +202,7 @@
      */
     drawGrid() {
       const g = this.app.grid;
-      if (!(g.opacity > 0)) return;
+      if (g.show === false || !(g.opacity > 0)) return;
       const { ctx, scale: s } = this;
       const W = this.W, H = this.H;
       const step = g.step;
@@ -288,6 +291,10 @@
         case 'circle':
           ctx.arc(0, 0, o.r, 0, Math.PI * 2);
           break;
+        case 'freeform':
+          this.strokePath(ctx, o);
+          ctx.closePath();
+          break;
         case 'lens': {
           const { R, d, a } = O.lensGeom(o);
           const al = Math.asin(Math.min(1, a / R));
@@ -299,6 +306,13 @@
         default:
           break;
       }
+    }
+
+    /** A freehand obstacle's stroke, in local units (closed strokes are closed). */
+    strokePath(ctx, o) {
+      ctx.beginPath();
+      o.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      if (o.closed) ctx.closePath();
     }
 
     parabolaPath(ctx, f, aperture, xShift) {
@@ -316,31 +330,43 @@
       const T = TC();
       const glow = selected ? T.select : hovered ? (this.app.tool === 'delete' ? T.accent : T.hover) : null;
       if (o.type === 'path') { this.drawPath(o, glow); return; }
+      if (o.type === 'curvesrc' || o.type === 'curverx') { this.drawCurveArray(o, glow); return; }
       if (o.kind === 'obstacle') {
         const st = T.materials[o.material];
+        const partial = o.material === 'partial';
+        const strokeOpen = o.type === 'parabola' || (o.type === 'freeform' && !(o.closed && o.fill === 'filled'));
         this.withLocal(o, (ctx, px) => {
-          if (o.type === 'parabola') {
-            this.parabolaPath(ctx, o.focal, o.aperture, 0);
+          if (strokeOpen) {
+            if (o.type === 'parabola') this.parabolaPath(ctx, o.focal, o.aperture, 0);
+            else this.strokePath(ctx, o);
             ctx.lineWidth = o.thickness;
+            ctx.lineJoin = 'round'; ctx.lineCap = 'round';
             ctx.strokeStyle = st.shell;
+            if (partial) ctx.setLineDash([Math.max(2, o.thickness), Math.max(2, o.thickness) * 0.8]);
             ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.lineCap = 'butt';
             if (glow) { ctx.lineWidth = o.thickness + 3 * px; ctx.strokeStyle = glow; ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1; }
             // focus marker
-            ctx.fillStyle = T.focus;
-            ctx.beginPath(); ctx.arc(o.focal, 0, 2.5 * px, 0, Math.PI * 2); ctx.fill();
+            if (o.type === 'parabola') {
+              ctx.fillStyle = T.focus;
+              ctx.beginPath(); ctx.arc(o.focal, 0, 2.5 * px, 0, Math.PI * 2); ctx.fill();
+            }
           } else {
             this.shapePath(ctx, o);
             ctx.fillStyle = st.fill;
             ctx.fill();
             if (o.material === 'opaque') this.hatch(ctx, o, px);
-            ctx.lineWidth = (glow ? 2 : 1) * px;
+            ctx.lineWidth = (glow ? 2 : partial ? 1.5 : 1) * px;
             ctx.strokeStyle = glow || st.stroke;
+            if (partial && !glow) ctx.setLineDash([5 * px, 3 * px]);
             ctx.stroke();
+            ctx.setLineDash([]);
           }
         });
-        if (o.material === 'refractive' && (selected || hovered)) {
+        if ((o.material === 'refractive' || partial) && (selected || hovered)) {
           const [sx, sy] = this.toScreen(o.x, o.y);
-          this.label('n = ' + o.n.toFixed(2), sx + 6, sy - 6, T.nLabel);
+          this.label(partial ? `R = ${Math.round(o.reflect)}%` : 'n = ' + o.n.toFixed(2), sx + 6, sy - 6, T.nLabel);
         }
         return;
       }
@@ -564,6 +590,7 @@
       ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
       // The carrier.
       const [cx, cy] = this.toScreen(...RT.paths.pos(o));
+      if (o.carries === 'obstacle') this.drawObject(RT.paths.carriedObstacle(o), false, false);
       if (o.carries === 'source') {
         ctx.fillStyle = col; ctx.strokeStyle = T.markerHalo; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -583,7 +610,48 @@
       this.label(o.name, lp[0] + 11, lp[1] - 10, col);
     }
 
-    /** Preview of a path being drawn (line, circle, pen or freehand). */
+    /**
+     * Sources or receivers on a curve: the curve, a dot (source) or ring
+     * (receiver, the first one filled) at every element, and for a steered
+     * source an arrow in the steering direction.
+     */
+    drawCurveArray(o, glow) {
+      const ctx = this.ctx, T = TC(), P = RT.paths.poly(o);
+      if (P.n < 2) return;
+      const col = o.color;
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      this.polyPath(P.xy, P.n);
+      if (glow) { ctx.strokeStyle = glow; ctx.lineWidth = 7; ctx.globalAlpha = 0.45; ctx.stroke(); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = T.markerHalo; ctx.lineWidth = 3.5; ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.lineCap = 'butt';
+      const pts = RT.paths.elementPoints(o).map(([x, y]) => this.toScreen(x, y));
+      const gap = pts.length > 1 ? Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) : 20;
+      const r = Math.max(1.6, Math.min(4, gap * 0.38));
+      pts.forEach(([x, y], k) => {
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (o.kind === 'source') {
+          ctx.fillStyle = col; ctx.fill();
+          ctx.lineWidth = 1; ctx.strokeStyle = T.markerHalo; ctx.stroke();
+        } else {
+          ctx.fillStyle = k === 0 ? col : T.markerHalo; ctx.fill();
+          ctx.lineWidth = 1.5; ctx.strokeStyle = col; ctx.stroke();
+        }
+      });
+      if (o.kind === 'source' && o.phasing === 'steer') {
+        // Steering arrow from the middle element.
+        const m = pts[Math.floor(pts.length / 2)];
+        const a = o.angle + RT.rad(o.steer);
+        ctx.save();
+        ctx.translate(m[0], m[1]);
+        ctx.rotate(a);
+        this.arrow(ctx, 1, 8, col);
+        ctx.restore();
+      }
+      this.label(o.name, pts[0][0] + 8, pts[0][1] - 8, col);
+    }
+
+    /** Preview of a curve being drawn (line, circle, pen or freehand). */
     drawDraft(d) {
       const ctx = this.ctx, T = TC();
       ctx.save();
@@ -627,6 +695,95 @@
           ctx.beginPath(); ctx.rect(sx - r, sy - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke();
         });
       }
+      ctx.restore();
+    }
+
+    /** Aperture (mm) and centre of a source, for the far-field distance; null if it has none. */
+    aperture(o) {
+      if (o.type === 'array') return { D: o.length, c: [o.x, o.y] };
+      if (o.type === 'linesrc' && o.span !== 'full') return { D: o.length, c: [o.x, o.y] };
+      if (o.type === 'laser') return { D: o.width, c: [o.x, o.y] };
+      if (o.type === 'headlight') return { D: o.aperture, c: [o.x, o.y] };
+      if (o.type === 'curvesrc') {
+        const pts = RT.paths.elementPoints(o);
+        if (pts.length < 2) return null;
+        let D = 0, cx = 0, cy = 0;
+        for (const a of pts) { cx += a[0] / pts.length; cy += a[1] / pts.length; for (const b of pts) D = Math.max(D, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+        return { D, c: [cx, cy] };
+      }
+      return null;
+    }
+
+    /**
+     * Far-field workspace: around the selected source, a dashed circle at the
+     * Fraunhofer distance 2 D² / λ, beyond which its beam pattern holds.
+     */
+    drawFarFieldDistance(o) {
+      if (o.kind !== 'source') return;
+      const ap = this.aperture(o);
+      if (!ap || !(o.freq > 0)) return;
+      const lambda = K.C_CELLS / o.freq;
+      const R = (2 * ap.D * ap.D) / lambda;
+      const ctx = this.ctx, T = TC();
+      const [cx, cy] = this.toScreen(ap.c[0], ap.c[1]);
+      ctx.save();
+      ctx.setLineDash([7, 6]);
+      ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo;
+      ctx.beginPath(); ctx.arc(cx, cy, R * this.scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      const fits = R < Math.hypot(this.W, this.H);
+      const lx = cx + Math.min(R * this.scale, this.cssW) * Math.SQRT1_2, ly = cy - Math.min(R * this.scale, this.cssH) * Math.SQRT1_2;
+      const text = `far field beyond 2D²/λ = ${R.toFixed(0)} mm` + (fits ? '' : ' (outside the tank)');
+      this.label(text, fits ? lx + 6 : cx + 14, fits ? ly - 4 : cy + 22, T.accent);
+    }
+
+    /** View > Beam pattern on the tank: the far-field pattern (dB, 0 to -40) around the source. */
+    drawBeamOverlay(pat) {
+      const app = this.app;
+      const src = (app.selected && app.selected.kind === 'source') ? app.selected : app.objects.find((o) => o.kind === 'source');
+      if (!src) return;
+      const ap = this.aperture(src);
+      const c = ap ? ap.c : (src.type === 'path' ? RT.paths.pos(src) : [src.x, src.y]);
+      const [cx, cy] = this.toScreen(c[0], c[1]);
+      const R0 = 0.4 * Math.min(this.W, this.H) * this.scale;
+      const ctx = this.ctx, T = TC();
+      const n = pat.length;
+      ctx.save();
+      ctx.beginPath();
+      for (let j = 0; j <= n; j++) {
+        const db = 20 * Math.log10(Math.max(pat[j % n], 1e-9));
+        const r = R0 * Math.max(0, (db + 40) / 40), t = (2 * Math.PI * (j % n)) / n;
+        if (j === 0) ctx.moveTo(cx + r * Math.cos(t), cy + r * Math.sin(t)); else ctx.lineTo(cx + r * Math.cos(t), cy + r * Math.sin(t));
+      }
+      ctx.closePath();
+      ctx.fillStyle = T.accent; ctx.globalAlpha = 0.14; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.5; ctx.strokeStyle = T.markerHalo; ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = T.accent; ctx.stroke();
+      ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+      for (const db of [0, -20]) { ctx.beginPath(); ctx.arc(cx, cy, R0 * (db + 40) / 40, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+      this.label(`beam pattern at ${app.farfield.freq.toFixed(1)} Hz (rings 0 and −20 dB)`, cx + 10, cy + R0 + 16, T.accent);
+    }
+
+    /** Where a draw tool will put its next point (snapped to the grid when snapping is on). */
+    drawCursor(c) {
+      const ctx = this.ctx, T = TC();
+      const [sx, sy] = this.toScreen(c.x, c.y);
+      ctx.save();
+      ctx.lineWidth = 3; ctx.strokeStyle = T.markerHalo;
+      const mark = () => {
+        ctx.beginPath();
+        if (c.snapped) { ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 6, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 6, sy); ctx.closePath(); }
+        else { ctx.moveTo(sx - 5, sy); ctx.lineTo(sx + 5, sy); ctx.moveTo(sx, sy - 5); ctx.lineTo(sx, sy + 5); }
+        ctx.stroke();
+      };
+      mark();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
+      mark();
       ctx.restore();
     }
 
@@ -685,6 +842,10 @@
     label(text, x, y, color) {
       const ctx = this.ctx;
       ctx.font = TC().font;
+      // Keep the label inside the view.
+      const w = ctx.measureText(text).width;
+      x = Math.max(4, Math.min(x, this.cssW - w - 6));
+      y = Math.max(14, Math.min(y, this.cssH - 6));
       ctx.lineWidth = TC().haloWidth || 3;
       ctx.lineJoin = 'round';
       ctx.strokeStyle = TC().halo;

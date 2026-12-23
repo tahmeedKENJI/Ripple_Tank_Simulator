@@ -23,12 +23,17 @@
     reflective: { id: 1, label: 'Reflective' },
     opaque: { id: 2, label: 'Opaque (absorbing)' },
     refractive: { id: 3, label: 'Refractive' },
+    partial: { id: 4, label: 'Partly reflective', short: 'Partial' },
   };
 
   // freq / amp / phase are the main tone; `tones` holds any extra tones
   // ({ freq, amp, phase }) for frequency-division multiplexing (FDM).
-  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [] };
+  // A chirp sweeps the main tone from freq to chirpTo over chirpLen seconds.
+  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [], chirpTo: 30, chirpLen: 0.5 };
   const MAX_TONES = 8; // extra tones per source
+  const CURVE_DEFAULTS = () => ({ shape: 'line', pts: [[0, 0], [0, 100]], r: 40, anchors: [], closed: false, pivotAt: 'start' });
+  // What a path carrying an obstacle carries: its shape and sizes.
+  const CARRIED_OBSTACLE = { obShape: 'line', obLen: 40, obThick: 4, obW: 30, obH: 20, obR: 12, material: 'reflective', n: 1.5, reflect: 50 };
 
   const TYPES = {
     point: { kind: 'source', label: 'Point source', defaults: () => ({ ...SOURCE_DEFAULTS }) },
@@ -63,6 +68,21 @@
     box: { kind: 'obstacle', label: 'Box', defaults: () => ({ w: 60, h: 40 }) },
     circle: { kind: 'obstacle', label: 'Circle', defaults: () => ({ r: 25 }) },
     lens: { kind: 'obstacle', label: 'Lens', defaults: () => ({ aperture: 110, thickness: 34 }) },
+    // A freehand obstacle: a wall along a drawn stroke (pts, local frame,
+    // pivot at the drawing's centre). A stroke that ends near its start is
+    // closed and can be filled into a solid shape.
+    freeform: { kind: 'obstacle', label: 'Freehand', defaults: () => ({ pts: [[-30, 0], [30, 0]], closed: false, fill: 'filled', thickness: 3 }) },
+    // Curve arrays: N point sources or receivers spread evenly along a drawn
+    // curve (the curve fields are those of paths, see paths.js), pivot at the
+    // curve's start. Sources can be steered with per-element delays.
+    curvesrc: {
+      kind: 'source', label: 'Sources on a curve',
+      defaults: () => ({ ...SOURCE_DEFAULTS, ...CURVE_DEFAULTS(), elements: 8, phasing: 'none', steer: 0 }),
+    },
+    curverx: {
+      kind: 'receiver', label: 'Receivers on a curve',
+      defaults: () => ({ ...CURVE_DEFAULTS(), elements: 16, display: 'stacked' }),
+    },
     // Doppler Zone: a drawn curve (see paths.js) that can carry a moving point
     // source or receiver. Its kind follows what it carries: 'source',
     // 'receiver', or 'path' when it carries nothing.
@@ -71,12 +91,18 @@
       defaults: () => ({
         ...SOURCE_DEFAULTS, shape: 'line', pts: [[-50, 0], [50, 0]], r: 40, anchors: [], closed: false,
         carries: 'none', motion: 'constant', speed: 100, accel: 50, replay: 'sweep', direction: 'forward',
+        ...CARRIED_OBSTACLE,
       }),
     },
   };
 
   /** The kind a path has for what it carries. */
-  const pathKind = (o) => (o.carries === 'source' ? 'source' : o.carries === 'receiver' ? 'receiver' : 'path');
+  const pathKind = (o) => ({ source: 'source', receiver: 'receiver', obstacle: 'obstacle' }[o.carries] || 'path');
+
+  /** Types drawn as curves (their geometry lives in paths.js). */
+  const isCurve = (o) => o.type === 'path' || o.type === 'curvesrc' || o.type === 'curverx';
+  /** Receivers with one waveform channel per element. */
+  const isRxArray = (o) => o.type === 'rxarray' || o.type === 'curverx';
 
   /**
    * Bring a path's kind (and colour) in line with what it carries. A path
@@ -87,7 +113,7 @@
     const kind = pathKind(o);
     if (kind === o.kind) return;
     o.kind = kind;
-    if (kind === 'path') { delete o.color; return; }
+    if (kind === 'path' || kind === 'obstacle') { delete o.color; return; }
     counters[kind] = (counters[kind] || 0) + 1; // colour from the S / R sequence
     o.colorIndex = counters[kind] - 1;
     o.color = paletteColor(o);
@@ -102,8 +128,9 @@
   const tank = { W: K.W, H: K.H };
   function setTank(W, H) { tank.W = W; tank.H = H; }
 
-  /** World positions of a receiver array's elements, first to last along local +y. */
+  /** World positions of a receiver array's elements (first to last). */
   function elementPositions(o) {
+    if (o.type === 'curverx') return RT.paths.elementPoints(o);
     const N = Math.max(1, Math.round(o.elements));
     const out = [];
     for (let k = 0; k < N; k++) out.push(toWorld(o, 0, N === 1 ? 0 : -o.length / 2 + (o.length * k) / (N - 1)));
@@ -172,11 +199,15 @@
     } else if (T.kind === 'obstacle') {
       o.material = 'reflective';
       o.n = 1.5;
+      o.reflect = 50; // % of the wave's amplitude reflected (partly reflective material)
     }
     Object.assign(o, opts);
     if (opts.angleDeg !== undefined) { o.angle = RT.rad(opts.angleDeg); delete o.angleDeg; }
     // Each source owns its tone list (the defaults object is shared).
     if (T.kind === 'source' || type === 'path') o.tones = (o.tones || []).map((tn) => ({ ...tn }));
+    // Curve data is per object, not shared with the defaults.
+    if (o.pts) o.pts = o.pts.map((p) => p.slice());
+    if (o.anchors) o.anchors = o.anchors.map((a) => ({ ...a }));
     if (type === 'path') {
       o.kind = 'path';
       syncPathKind(o);
@@ -218,6 +249,7 @@
     for (const tn of list) if (tn.freq > 0 && tn.freq < fmin) fmin = tn.freq;
     if (!Number.isFinite(fmin)) return 0;
     let sum = 0;
+    if (src.wave === 'chirp') return only > 0 ? 0 : chirp(src, ts);
     if (src.wave === 'pulse') {
       // A Gaussian burst per tone, all centred together; widths scale with 1/f.
       const tp = ts % Math.max(src.repeat, 0.05);
@@ -242,6 +274,26 @@
       sum += amp * Math.sin(2 * Math.PI * freq * t + RT.rad(phase));
     }
     return env * sum;
+  }
+
+  /**
+   * Linear chirp of the main tone: the frequency runs from freq to chirpTo
+   * over chirpLen seconds, repeating every max(repeat, chirpLen) seconds.
+   * Raised-cosine tapers at both ends (a quarter of the sweep, at most 1.5
+   * periods of the lower frequency) keep the start and stop smooth.
+   * Extra (FDM) tones are not used.
+   */
+  function chirp(src, ts) {
+    const T = clamp(src.chirpLen, 0.05, 10);
+    const tp = ts % Math.max(src.repeat, T);
+    if (tp > T || !src.amp) return 0;
+    const f0 = src.freq, f1 = src.chirpTo;
+    if (!(f0 > 0) || !(f1 > 0)) return 0;
+    const ph = 2 * Math.PI * (f0 * tp + ((f1 - f0) * tp * tp) / (2 * T)) + RT.rad(src.phase);
+    const ta = Math.min(0.25 * T, 1.5 / Math.min(f0, f1));
+    const edge = Math.min(tp, T - tp);
+    const env = edge >= ta ? 1 : 0.5 - 0.5 * Math.cos((Math.PI * edge) / ta);
+    return src.amp * env * Math.sin(ph);
   }
 
   // --------------------------------------------------------------- geometry
@@ -299,9 +351,41 @@
         const r2 = (R + pad) * (R + pad);
         return (lx - d) * (lx - d) + ly * ly <= r2 && (lx + d) * (lx + d) + ly * ly <= r2;
       }
+      case 'freeform':
+        if (o.closed && o.fill === 'filled' && insidePoly(lx, ly, o.pts)) return true;
+        return strokeDistance(o, lx, ly) <= o.thickness / 2 + pad;
       default:
         return false;
     }
+  }
+
+  /** Even-odd point-in-polygon test. */
+  function insidePoly(x, y, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  /** Segments of a freehand stroke (closed strokes include the closing one). */
+  function strokeSegments(o) {
+    const P = o.pts, out = [];
+    for (let k = 1; k < P.length; k++) out.push([P[k - 1], P[k]]);
+    if (o.closed && P.length > 2) out.push([P[P.length - 1], P[0]]);
+    return out;
+  }
+
+  /** Distance from a local point to a freehand stroke. */
+  function strokeDistance(o, lx, ly) {
+    let best = Infinity;
+    for (const [a, b] of strokeSegments(o)) {
+      const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+      const t = l2 > 0 ? clamp(((lx - a[0]) * ex + (ly - a[1]) * ey) / l2, 0, 1) : 0;
+      best = Math.min(best, Math.hypot(lx - a[0] - ex * t, ly - a[1] - ey * t));
+    }
+    return best;
   }
 
   function boundRadius(o) {
@@ -316,37 +400,158 @@
       case 'linesrc': return spanLength(o) / 2;
       case 'rxarray': return o.length / 2;
       case 'laser': return Math.hypot(LASER_BODY, o.width);
-      case 'path': return RT.paths.boundRadius(o);
+      case 'path': case 'curvesrc': case 'curverx': return RT.paths.boundRadius(o);
+      case 'freeform': return o.pts.reduce((m, p) => Math.max(m, Math.hypot(p[0], p[1])), 4) + o.thickness;
       default: return 4;
     }
   }
 
   // ---------------------------------------------------------- rasterisation
 
+  /**
+   * Total p-only damping (summed across a thin layer, per step) that makes
+   * it reflect a fraction R of the wave's amplitude. A thin resistive shunt
+   * reflects R = s / (1 + s) in the continuum (with c dt / dx = 0.5);
+   * SHEET_CAL corrects for the grid (measured, see the design process).
+   */
+  const SHEET_CAL = 1;
+  function sheetSigma(R) {
+    R = clamp(R, 0, 0.995);
+    return (SHEET_CAL * R) / (1 - R);
+  }
+
+  /** Walls (thin shapes) let what they do not reflect pass through; solids absorb it. */
+  const isThin = (o) => o.type === 'line' || o.type === 'parabola' || (o.type === 'freeform' && !(o.closed && o.fill === 'filled'));
+
+  /**
+   * Is the cell centre at local (lx, ly) on the one-cell sheet along a thin
+   * shape's centre line? The sheet is as wide as one cell measured along the
+   * world axes (|nx| + |ny| of the curve normal), so it never has gaps that
+   * a wave could slip through diagonally. Returns that width in cells
+   * (1 to 1.41), or 0 off the sheet: dividing the damping by it keeps the
+   * damping summed across the sheet the same at every angle.
+   */
+  function sheetHit(o, lx, ly) {
+    // Signed distance to the centre curve and the curve normal (local frame).
+    let d, nx, ny;
+    if (o.type === 'line') {
+      const h = o.length / 2;
+      if (Math.abs(lx) > h + 0.5) return 0;
+      d = ly; nx = 0; ny = 1;
+    } else if (o.type === 'parabola') {
+      if (Math.abs(ly) > o.aperture / 2 + 0.5) return 0;
+      const g = ly / (2 * o.focal), q = Math.sqrt(1 + g * g);
+      d = (lx - (ly * ly) / (4 * o.focal)) / q; nx = 1 / q; ny = -g / q;
+    } else {
+      // freeform: nearest segment of the stroke
+      let best = Infinity;
+      for (const [a, b] of strokeSegments(o)) {
+        const ax = a[0], ay = a[1], ex = b[0] - ax, ey = b[1] - ay, l2 = ex * ex + ey * ey;
+        const t = l2 > 0 ? clamp(((lx - ax) * ex + (ly - ay) * ey) / l2, 0, 1) : 0;
+        const qx = lx - ax - ex * t, qy = ly - ay - ey * t, dd = Math.hypot(qx, qy);
+        if (dd < best) { best = dd; const l = Math.sqrt(l2) || 1; nx = -ey / l; ny = ex / l; }
+      }
+      d = best;
+    }
+    const c = Math.cos(o.angle), sn = Math.sin(o.angle);
+    const wx = nx * c - ny * sn, wy = nx * sn + ny * c;
+    const width = Math.abs(wx) + Math.abs(wy);
+    return Math.abs(d) <= 0.5 * width + 1e-6 ? width : 0;
+  }
+
+  /**
+   * The cells an obstacle covers at its current pose and what goes in them:
+   * { cells, mat, c2, absorb, pdamp, opaque } as parallel arrays. `moving`
+   * builds an opaque obstacle's absorber as an unblurred ramp (static opaque
+   * obstacles are blurred by the solver instead).
+   */
+  function obstacleCells(sim, o, moving = false) {
+    const { W, H } = sim;
+    const material = o.type === 'headlight' ? 'reflective' : o.material;
+    const mid = MATERIALS[material].id;
+    const c2n = K.C2 / (clamp(o.n, K.N_MIN, K.N_MAX) ** 2);
+    const br = boundRadius(o) + 2;
+    const x0 = Math.max(1, Math.floor(o.x - br)), x1 = Math.min(W - 2, Math.ceil(o.x + br));
+    const y0 = Math.max(1, Math.floor(o.y - br)), y1 = Math.min(H - 2, Math.ceil(o.y + br));
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (bw <= 0 || bh <= 0) return { cells: [], mat: [], c2: [], absorb: [], pdamp: [], opaque: [] };
+    const mask = new Uint8Array(bw * bh);
+    const list = [];
+    const widths = [];
+    // A partly reflective wall is a one-cell sheet along its centre line
+    // (the drawn thickness is only for show): a true thin screen.
+    const sheet = material === 'partial' && isThin(o);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const [lx, ly] = toLocal(o, x, y);
+        const sw = sheet ? sheetHit(o, lx, ly) : 1;
+        if (!sw || (!sheet && !insideLocal(o, lx, ly))) continue;
+        widths.push(sw);
+        const j = (y - y0) * bw + (x - x0);
+        mask[j] = 1;
+        list.push(j);
+      }
+    }
+    // Depth below the surface (1 = touches water), for skins and absorber ramps.
+    let depth = null;
+    const needDepth = (material === 'partial' && !isThin(o)) || (material === 'opaque' && moving);
+    if (needDepth) {
+      depth = new Uint8Array(bw * bh);
+      let front = [];
+      for (const j of list) {
+        const x = j % bw, y = (j - x) / bw;
+        const out = (xx, yy) => xx < 0 || yy < 0 || xx >= bw || yy >= bh || !mask[yy * bw + xx];
+        if (out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1)) { depth[j] = 1; front.push(j); }
+      }
+      for (let d = 2; d <= 8 && front.length; d++) {
+        const next = [];
+        for (const j of front) {
+          const x = j % bw;
+          for (const n of [x > 0 ? j - 1 : -1, x < bw - 1 ? j + 1 : -1, j - bw, j + bw]) {
+            if (n >= 0 && n < mask.length && mask[n] && !depth[n]) { depth[n] = d; next.push(n); }
+          }
+        }
+        front = next;
+      }
+      for (const j of list) if (!depth[j]) depth[j] = 9;
+    }
+    const R = clamp((o.reflect ?? 50) / 100, 0, 0.995);
+    const thinPd = sheet ? sheetSigma(R) : 0;
+    const ramp = (t) => { t = clamp(t, 0, 1); return t * t; };
+    const out = { cells: new Int32Array(list.length), mat: new Uint8Array(list.length), c2: new Float32Array(list.length), absorb: new Float32Array(list.length), pdamp: new Float32Array(list.length), opaque: new Float32Array(list.length) };
+    list.forEach((j, k) => {
+      const x = x0 + (j % bw), y = y0 + Math.floor(j / bw);
+      out.cells[k] = y * W + x;
+      out.mat[k] = mid;
+      out.c2[k] = mid === 3 ? c2n : K.C2;
+      if (material === 'opaque') {
+        if (moving) out.absorb[k] = K.OPAQUE_DAMP * ramp(depth[j] / 3);
+        else out.opaque[k] = K.OPAQUE_DAMP;
+      } else if (material === 'partial') {
+        if (thinPd) out.pdamp[k] = thinPd / widths[k];
+        else if (depth[j] === 1) out.pdamp[k] = sheetSigma(R);
+        else out.absorb[k] = K.OPAQUE_DAMP * ramp((depth[j] - 1) / 4);
+      }
+    });
+    return out;
+  }
+
   /** Rebuild the simulation media from the obstacles (and headlight reflectors). */
   function rasterize(sim, objects) {
     sim.resetMedium();
-    const { W, H, wall, mat, c2, opaque } = sim;
+    const { wall, mat, c2, opaque, absorb, pdamp } = sim;
     for (const o of objects) {
-      const isShell = o.type === 'headlight';
-      if (o.kind !== 'obstacle' && !isShell) continue;
-      const material = isShell ? 'reflective' : o.material;
-      const mid = MATERIALS[material].id;
-      const c2n = K.C2 / (clamp(o.n, K.N_MIN, K.N_MAX) ** 2);
-      const br = boundRadius(o) + 2;
-      const x0 = Math.max(1, Math.floor(o.x - br)), x1 = Math.min(W - 2, Math.ceil(o.x + br));
-      const y0 = Math.max(1, Math.floor(o.y - br)), y1 = Math.min(H - 2, Math.ceil(o.y + br));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const [lx, ly] = toLocal(o, x, y);
-          if (!insideLocal(o, lx, ly)) continue;
-          const i = y * W + x;
-          // Later objects override earlier ones.
-          mat[i] = mid;
-          wall[i] = mid === 1 ? 1 : 0;
-          c2[i] = mid === 3 ? c2n : K.C2;
-          opaque[i] = mid === 2 ? K.OPAQUE_DAMP : 0;
-        }
+      if (o.kind !== 'obstacle' && o.type !== 'headlight') continue;
+      const st = obstacleCells(sim, o);
+      for (let k = 0; k < st.cells.length; k++) {
+        const i = st.cells[k];
+        // Later objects override earlier ones.
+        mat[i] = st.mat[k];
+        wall[i] = st.mat[k] === 1 ? 1 : 0;
+        c2[i] = st.c2[k];
+        opaque[i] = st.opaque[k];
+        absorb[i] = st.absorb[k];
+        pdamp[i] = st.pdamp[k];
       }
     }
     sim.finalizeMedium();
@@ -505,6 +710,20 @@
             els.push({ ...strip(sim, o, -d, L), src: o, delay: d / K.C_CELLS, gain: -g, tone: i });
           }
         });
+      } else if (o.type === 'curvesrc') {
+        // One point source per element along the curve. Steering delays each
+        // element by its distance along the steering direction divided by
+        // the wave speed (elements further along fire later), so all of their
+        // wavefronts line up travelling that way.
+        const pts = RT.paths.elementPoints(o);
+        let delays = pts.map(() => 0);
+        if (o.phasing === 'steer') {
+          const a = o.angle + RT.rad(o.steer), ux = Math.cos(a), uy = Math.sin(a);
+          delays = pts.map(([x, y]) => ((x - o.x) * ux + (y - o.y) * uy) / K.C_CELLS);
+          const dmin = Math.min(...delays);
+          delays = delays.map((d) => d - dmin);
+        }
+        pts.forEach(([x, y], k) => els.push({ ...blob(sim, x, y), src: o, delay: delays[k], gain: POINT_GAIN }));
       } else if (o.type === 'path') {
         // A moving point source: one blob, moved to the carrier's position
         // before every step by RT.paths.advanceAll().
@@ -545,7 +764,7 @@
    * apply(o, lx, ly, wx, wy) updates the object from the pointer position.
    */
   function handles(o) {
-    if (o.type === 'path') return RT.paths.handles(o);
+    if (isCurve(o)) return RT.paths.handles(o);
     const out = [];
     const rotateAt = (lx, ly = 0, offset = 0) =>
       out.push({
@@ -593,6 +812,9 @@
       case 'circle':
         out.push({ lx: o.r, ly: 0, apply: (o, lx, ly) => { o.r = clamp(Math.hypot(lx, ly), 3, 1000); } });
         break;
+      case 'freeform':
+        rotateAt(boundRadius(o) - o.thickness + 18);
+        break;
       case 'lens':
         out.push({
           lx: 0, ly: o.aperture / 2,
@@ -638,6 +860,7 @@
       const [cx, cy] = RT.paths.pos(o);
       return RT.paths.distanceTo(o, wx, wy) <= tol + 2 || (o.carries !== 'none' && Math.hypot(wx - cx, wy - cy) <= Math.max(tol, 6));
     }
+    if (o.type === 'curvesrc' || o.type === 'curverx') return RT.paths.distanceTo(o, wx, wy) <= tol + 3;
     const [lx, ly] = toLocal(o, wx, wy);
     if (o.type === 'array' || o.type === 'linesrc' || o.type === 'rxarray') {
       const half = spanLength(o) / 2;
@@ -660,14 +883,19 @@
     const D = Math.max(tank.W, tank.H);
     const big = Math.round(1.5 * D);
     if (o.type === 'path') {
-      f.push({ key: 'carries', label: 'Carries', options: [['none', 'Nothing (path only)'], ['source', 'Point source (Tx)'], ['receiver', 'Point receiver (Rx)']] });
+      f.push({ key: 'carries', label: 'Carries', options: [['none', 'Nothing (path only)'], ['source', 'Point source (Tx)'], ['receiver', 'Point receiver (Rx)'], ['obstacle', 'Obstacle (moving)']] });
+    }
+    if (o.type === 'curvesrc' || o.type === 'curverx') {
+      f.push({ key: 'elements', label: o.type === 'curvesrc' ? 'Sources' : 'Receivers', min: 1, max: o.type === 'curvesrc' ? 64 : 64, step: 1 });
     }
     if (o.kind === 'source') {
       f.push({ key: 'freq', label: 'Frequency', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5 });
       f.push({ key: 'amp', label: 'Amplitude', min: 0, max: 3, step: 0.05 });
       f.push({ key: 'phase', label: 'Phase', unit: '°', min: -180, max: 180, step: 5 });
-      f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Repeating pulse']] });
-      f.push({ key: 'repeat', label: 'Pulse every', unit: 's', min: 0.1, max: 3, step: 0.05, showIf: (o) => o.wave === 'pulse' });
+      f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Repeating pulse'], ['chirp', 'Chirp (sweep)']] });
+      f.push({ key: 'chirpTo', label: 'Sweep to', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5, showIf: (o) => o.wave === 'chirp' });
+      f.push({ key: 'chirpLen', label: 'Sweep time', unit: 's', min: 0.05, max: 5, step: 0.05, showIf: (o) => o.wave === 'chirp' });
+      f.push({ key: 'repeat', label: 'Repeat every', unit: 's', min: 0.1, max: 6, step: 0.05, showIf: (o) => o.wave === 'pulse' || o.wave === 'chirp' });
     }
     if (o.type === 'linesrc') {
       f.push({ key: 'emit', label: 'Emits', options: [['forward', 'One side (plane wave)'], ['both', 'Both sides']] });
@@ -677,8 +905,15 @@
     if (o.type === 'rxarray') {
       f.push({ key: 'length', label: 'Length', unit: 'mm', min: 4, max: big, step: 1 });
       f.push({ key: 'elements', label: 'Elements', min: 2, max: 64, step: 1 });
+    }
+    if (isRxArray(o)) {
       f.push({ key: 'display', label: 'Waveforms', options: [['stacked', 'Stacked traces'], ['image', 'Image (element × time)']] });
     }
+    if (o.type === 'curvesrc') {
+      f.push({ key: 'phasing', label: 'Phasing', options: [['none', 'All in step'], ['steer', 'Steer the beam']] });
+      f.push({ key: 'steer', label: 'Steer to', unit: '°', min: -180, max: 180, step: 1, showIf: (o) => o.phasing === 'steer' });
+    }
+    if (isCurve(o) && o.shape === 'circle' && o.type !== 'path') f.push({ key: 'r', label: 'Radius', unit: 'mm', min: 3, max: Math.round(D / 2), step: 1 });
     if (o.type === 'array') {
       f.push({ key: 'length', label: 'Length', unit: 'mm', min: 2, max: big, step: 1 });
       f.push({ key: 'elements', label: 'Elements', min: 1, max: 150, step: 1 });
@@ -701,10 +936,20 @@
       f.push({ key: 'replay', label: 'Replay', options: [['sweep', 'Sweep (restart at start)'], ['oscillate', 'Oscillate (back and forth)']], showIf: moving });
       f.push({ key: 'direction', label: 'Direction', options: [['forward', 'Forward'], ['reverse', 'Reverse']], showIf: moving });
       if (o.shape === 'circle') f.push({ key: 'r', label: 'Radius', unit: 'mm', min: 3, max: Math.round(D / 2), step: 1 });
+      if (o.carries === 'obstacle') {
+        const sh = (v) => (o) => o.obShape === v;
+        f.push({ key: 'obShape', label: 'Obstacle', options: [['line', 'Line (across the path)'], ['box', 'Box'], ['circle', 'Circle']] });
+        f.push({ key: 'obLen', label: 'Length', unit: 'mm', min: 4, max: Math.round(D / 2), step: 1, showIf: sh('line') });
+        f.push({ key: 'obThick', label: 'Thickness', unit: 'mm', min: 2, max: 30, step: 1, showIf: sh('line') });
+        f.push({ key: 'obW', label: 'Length', unit: 'mm', min: 4, max: Math.round(D / 2), step: 1, showIf: sh('box') });
+        f.push({ key: 'obH', label: 'Width', unit: 'mm', min: 4, max: Math.round(D / 2), step: 1, showIf: sh('box') });
+        f.push({ key: 'obR', label: 'Radius', unit: 'mm', min: 3, max: Math.round(D / 4), step: 1, showIf: sh('circle') });
+      }
     }
     if (o.kind === 'obstacle') {
       f.push({ key: 'material', label: 'Material', options: Object.entries(MATERIALS).map(([k, v]) => [k, v.label]) });
       f.push({ key: 'n', label: 'Refr. index', min: K.N_MIN, max: K.N_MAX, step: 0.05, showIf: (o) => o.material === 'refractive' });
+      f.push({ key: 'reflect', label: 'Reflectivity', unit: '%', min: 0, max: 99, step: 1, showIf: (o) => o.material === 'partial' });
     }
     switch (o.type) {
       case 'line':
@@ -727,6 +972,10 @@
         f.push({ key: 'aperture', label: 'Aperture', unit: 'mm', min: 10, max: big, step: 1 });
         f.push({ key: 'thickness', label: 'Thickness', unit: 'mm', min: 2, max: Math.round(D / 2), step: 1 });
         break;
+      case 'freeform':
+        f.push({ key: 'thickness', label: 'Thickness', unit: 'mm', min: 2, max: 30, step: 1 });
+        if (o.closed) f.push({ key: 'fill', label: 'Shape', options: [['filled', 'Filled (solid)'], ['outline', 'Outline (wall)']] });
+        break;
       default:
         break;
     }
@@ -739,12 +988,15 @@
   RT.MATERIALS = MATERIALS;
   RT.TYPES = TYPES;
   RT.signal = signal;
+  RT.chirp = chirp;
   RT.tonesOf = tonesOf;
   RT.MAX_TONES = MAX_TONES;
   RT.objects = {
+    isCurve, isRxArray, insidePoly, strokeSegments,
     create, clone, resetCounters, toLocal, toWorld, lensGeom, parabolaDepth,
     insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema,
     setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY,
     exportCounters, importCounters, restore, syncPathKind, blob,
+    obstacleCells, sheetSigma, isThin,
   };
 })();

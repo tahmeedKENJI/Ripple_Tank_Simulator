@@ -270,7 +270,7 @@
       // Contrast of the panel text, for the readout under the pickers.
       ratios: { text: contrast(text, panel), muted: contrast(muted, panel), accent: contrast(accentText, panel) },
     };
-    return theme;
+    return addPartial(theme);
   }
 
   RT.themes.custom = buildCustom(RT.customColors);
@@ -282,6 +282,25 @@
     if (RT.themeName === 'custom') RT.applyTheme('custom');
     return RT.themes.custom;
   };
+
+  /** Colour with a given alpha ('#rrggbb' or 'rgba(...)'/'rgb(...)'). */
+  function withAlpha(c, a) {
+    if (c[0] === '#') { const [r, g, b] = hexRgb(c); return `rgba(${r}, ${g}, ${b}, ${a})`; }
+    const m = c.match(/[\d.]+/g) || [0, 0, 0];
+    return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${a})`;
+  }
+
+  /**
+   * Partly reflective obstacles look like a see-through reflective one
+   * (their outline is drawn dashed by the 2D view), in every theme.
+   */
+  function addPartial(t) {
+    const r = t.canvas.materials.reflective;
+    t.canvas.materials.partial = t.canvas.materials.partial || { fill: withAlpha(r.fill, 0.3), stroke: r.stroke, shell: withAlpha(r.shell, 0.6) };
+    t.swatch.partial = t.swatch.partial || t.swatch.reflective;
+    return t;
+  }
+  for (const t of Object.values(RT.themes)) addPartial(t);
 
   RT.theme = RT.themes.midnight;
   RT.themeName = 'midnight';

@@ -357,3 +357,207 @@ evidence.
   squeezing the tank away; double-click restores the default; widths are saved
   with the other panel settings.
 
+### Menu bar, ribbon and a slimmer tools panel
+
+- **Request**: a menu bar (File, Edit, View, Create, Workspace, Preferences,
+  Help), a ribbon of icon controls with floating labels for the grid and
+  simulation settings, and a tools panel that keeps only the editing and
+  creation tools.
+- **Menus are data**: `app.menuDefinition()` returns the menus as items whose
+  state (checks, disabled, preset lists) is read each time a menu opens; a
+  small generic component (`menus.js`) renders them with keyboard support.
+  The alternative, static markup kept in step with the state by hand, was
+  the source of most of the earlier "button shows the wrong state" bugs.
+- **Icons**: inline SVG line icons drawn with `currentColor`, so every theme
+  (including High contrast and Custom) colours them without image files,
+  and the page still works from `file://`. Unicode glyphs were considered
+  but render differently per platform.
+- **Labels**: a custom tooltip (`data-tip`) instead of the native `title`,
+  because native tooltips are slow, cannot be themed and do not appear on
+  keyboard focus. The same text is the control's `aria-label`.
+- **What moved where**: playback, grid and snapping, wave speed, playback
+  speed, gain, edges and tank size to the ribbon; theme and colours to
+  Preferences (a colours dialog); presets to File; the workspace switch to
+  Workspace (with its name shown on the right of the menu bar); help text to
+  a shortcuts dialog. The workspace badge keeps the current workspace
+  visible.
+- **Contrast**: the High contrast theme's `--accent-text` is black (for text
+  on yellow). The first menu styling used it on the dark open-menu button
+  and for the submenu arrow, measuring 1.2:1; highlighted menu parts now
+  always pair `--accent-dim` with `--accent-text`. The audit (every text
+  element, open menus and submenus, tooltip, dialogs, in all five themes)
+  then measured at least 5.08:1 (10.27:1 in High contrast).
+
+### Presets in and out, and restoring defaults
+
+- **Save preset** stores one workspace's tank (size and objects) under a
+  name, in the browser (`rt.presets`) or as a downloaded `.rtpreset.json`
+  file; **Load preset** offers built-ins, saved presets and files. A preset
+  remembers its workspace and opens there, because paths only make sense in
+  the Doppler workspace. Loaded objects get fresh ids, so they never clash
+  with objects in other workspaces.
+- **Restore defaults** clears the saved scene and panel layout and reloads,
+  rather than resetting state piece by piece in place: a reload is the one
+  path that is certain to give exactly a first start. Theme, custom colours
+  and saved presets are kept, because they are preferences and work, not
+  layout.
+
+### Viewports
+
+- **Request**: View > Add viewport.
+- **Decision**: up to two extra panes beside the main view, each a 2D view
+  (own zoom and pan, fully editable) or a beam pattern. The pointer code was
+  generalised so every 2D view can edit: each event sets the app's "current
+  2D view", and a drag stays with the view it started in. A second 3D view
+  was left out (another WebGL context and height-field upload per frame for
+  little gain); it is in the brainstorming file.
+
+### Partly reflective material
+
+- **Request**: a partial reflectivity option for obstacles.
+- **Physics**: in this solver a reflective wall holds the surface height `p`
+  at 0. Damping `p` alone in a layer much thinner than a wavelength acts as a
+  resistive shunt across the water, and a shunt reflects the same fraction at
+  every frequency: with total damping *s* summed across the layer (Courant
+  0.5), the reflected amplitude is *s* / (1 + *s*), the rest passes, and as
+  *s* grows the layer becomes the `p = 0` wall. So the material is defined by
+  its reflectivity R, with *s* = R / (1 − R).
+- **First attempt, rejected**: spreading the damping across the drawn
+  thickness. Measured for a 50% setting: 55% / 41% at 15 / 30 Hz for a 3 mm
+  wall, and 23% / 11% for a 10 mm wall. A thick lossy layer is not a thin
+  sheet.
+- **Decision**: a wall (line, parabola, open freehand) is a one-cell sheet
+  along its centre line, whatever its drawn thickness; a solid (box, circle,
+  lens, filled freehand) has a one-cell reflecting skin over an absorbing
+  inside (an unblurred matched-absorber ramp), so it reflects R and absorbs
+  the rest. The sheet is as wide as |nx| + |ny| of the curve's normal (so a
+  diagonal sheet has no gaps), and its damping is divided by that width.
+  p-only damping is integrated exactly (`exp(−σ)`), because the
+  semi-implicit factor turns negative above σ = 2.
+- **Measurement**: a new image-method test (point source, long wall, the
+  reflected wave as the difference with and without the wall, compared with
+  the free field at the image distance) first checked out on known cases: a
+  reflective wall measured 1.004 and an opaque block 1%. (The plane-wave test
+  used first was unreliable: a full-width line source in a short tank is
+  disturbed by the absorbing top and bottom edges.)
+
+  | Case | Setting | 15 Hz R / T | 30 Hz R / T |
+  |---|---|---|---|
+  | Wall, straight on | 10% | 10.1 / 89.9 | 10.4 / 89.6 |
+  | | 50% | 50.2 / 49.8 | 51.0 / 49.0 |
+  | | 90% | 90.1 / 9.9 | 90.5 / 9.6 |
+  | Wall tilted 20° | 50% | 48.5 / 48.7 | |
+  | Wall tilted 45° | 25 / 50 / 75% | 24.4 / 48.6 / 71.5 | |
+  | Box (solid) | 10 / 50 / 90% | 9.4 / 50.0 / 90.1, T 0 | 10.5 / 51.0 / 90.5, T 0 |
+
+  Before the width correction a 45° wall reflected 57% at a 50% setting.
+  No further calibration was needed (`SHEET_CAL` = 1).
+
+### Moving obstacles
+
+- **Request**: moving obstacles, in the Doppler workspace only.
+- **Decision**: a path can carry an obstacle (line across the direction of
+  travel, box, or circle, in any material). Re-rasterising the whole tank
+  every step would cost a full coefficient pass (milliseconds per step), so
+  the solver gained `applyDynamic`: the moving obstacles' cells are stamped on
+  top of the static media, the cells they left get their saved static values
+  back, and only changed cells (and their neighbours' faces) are recomputed.
+  The cost follows the obstacles' area. A cell that becomes a wall has its
+  surface zeroed. Moving opaque obstacles use an unblurred depth ramp, since
+  the static blur would need the whole grid.
+- **Evidence**: a mirror moving towards a still 15 Hz source at Mach 0.2
+  returned 22.56 Hz (theory *f* (1 + β) / (1 − β) = 22.50 Hz), measured on
+  the reflected wave alone (the run with the mirror minus the run without).
+  A first attempt at this test measured nothing because the echo arrived
+  after the measurement window; the window now starts after the echo's
+  computed arrival time.
+- **Limit**: the obstacle covers whole cells, so it moves in 1 mm steps.
+
+### Sources and receivers on a curve
+
+- **Request**: point sources along a curve, with the number of sources as a
+  setting and their positions interpolated along it; pivot at the curve's
+  start; the same for receivers.
+- **Decision**: two new types (`curvesrc`, `curverx`) that reuse the path
+  geometry (line, circle, pen, free draw, dense arc-length polyline), with a
+  `pivotAt: 'start'` flag: the circle's centre moves to (−r, 0) so its start
+  is the pivot, and no handle sits on the pivot. Elements are spaced equally
+  by arc length (closed curves do not repeat the first). One curve shape
+  picker serves both tools. Sources can be steered with per-element delays
+  (distance along the steering direction / wave speed), the standard
+  phased-array rule, which also works for pulses and chirps.
+- **Bug found by measurement**: the first version delayed elements the wrong
+  way (−(r·û)/c), and steering to 30° came out at −30°. Elements further
+  along the steering direction must fire later.
+
+### Chirp waveform
+
+- **Decision**: a linear sweep of the main tone, `phase = 2π(f0 t + (f1 − f0)
+  t² / 2T)`, with raised-cosine fades at both ends (a quarter of the sweep,
+  at most 1.5 periods of the lower frequency) and silence until the next
+  repeat. Extra tones are silent during a chirp: summing several sweeps was
+  possible but would make the setting harder to explain. One-sided line
+  sources and lasers keep their back strip at the start frequency, so they
+  leak a little more backwards late in the sweep (documented).
+- **Evidence**: the zero-crossing frequency at 0.125, 0.49 and 0.855 s of a
+  10 → 40 Hz, 1 s sweep measured 13.76, 24.69 and 35.59 Hz against 13.74,
+  24.69 and 35.64 Hz.
+
+### Freehand obstacles
+
+- **Decision**: a wall along a freehand stroke (its thickness a setting);
+  a stroke that ends within max(8 mm, 8% of its length) of its start closes
+  into a shape, filled by default. Testing found that the stroke simplifier
+  (Ramer–Douglas–Peucker) threw away every point of a closed loop: with the
+  first and last points equal, every distance to the zero-length chord was
+  0. It now measures to the start point in that case. (The same bug affected
+  closed freehand Doppler paths.)
+
+### The Far-field workspace and the beam pattern
+
+- **Request**: a workspace whose settings and canvas size make far-field
+  effects visible, for communication applications.
+- **Problem**: the far field starts at 2 *D*² / λ, beyond any tank for most
+  apertures.
+- **Decision**: three parts.
+  1. A big tank (900 × 700 mm, a compromise between room and speed: about
+     5–6 ms per step) and presets with 12 mm waves and apertures of a few
+     wavelengths, so 2 *D*² / λ is inside the tank (294 mm for the 8-source
+     array). Preset frequencies are computed from the wavelength, so they
+     follow the wave speed.
+  2. The true far-field pattern from a near-to-far-field transform: a
+     running phasor at the chosen frequency on a contour just inside the
+     absorbing edge, turned into |F(θ)| with the far-field Kirchhoff
+     integral, shown in a beam pattern viewport and optionally over the tank.
+     It includes everything in the tank (reflectors, walls, lenses).
+  3. A Fraunhofer circle around the selected source, so users can see where
+     the far field starts.
+- **Evidence** (Node, then live in the app):
+
+  | Case | Result | Theory |
+  |---|---|---|
+  | Point source | round within 0.7 dB | round |
+  | 8 sources λ/2 apart | width 12.4° (12.3° in the app) | 12.7° |
+  | Steered to −45° | peak −44.0°, width 17.9° | −45°, 17.9° |
+  | Steered to −30° (app) | peak −29°, width 14.7° | −30°, 14.7° |
+
+  The first live version sampled the contour every few points after
+  interleaving its sides, which silently dropped two sides: a point source
+  then showed a −50 dB null. The sides are now stored one after another.
+  The headlight pattern computed offline for the owner earlier (4.5° main
+  lobe, −11.9 dB first sidelobes, uniform-aperture theory 4.1° and −13.3 dB)
+  used the same transform.
+- **Settling**: the average restarts whenever the scene changes; the view
+  says "settling…" until waves have had time to cross the tank and be
+  averaged over a few periods, and keeps the last pattern meanwhile.
+
+### Snapping while drawing
+
+- **Request**: pen points (and the other draw tools) snap to the grid while
+  creating.
+- **Decision**: line ends, circle centres and radii and pen points already
+  snapped on click; the preview did not, and freehand strokes never did. Now
+  a cursor marker shows the snapped point (a diamond) before clicking, the
+  pen's rubber band follows it, and freehand strokes start and end on the
+  grid (their middle stays free, or a 10 mm grid would make them jagged).
+

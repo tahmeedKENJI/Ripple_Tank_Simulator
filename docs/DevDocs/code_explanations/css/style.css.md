@@ -56,13 +56,16 @@ attribute change.
 | Header comment, `@font-face` | The theme list; the bundled font. |
 | Theme variables | `:root` and the `ivory`, `mono` and `contrast` blocks, plus High contrast's few extra rules. |
 | Base | Box sizing, full-height flex body, buttons (`.on`, `.danger`, `:disabled`, focus ring), selects, number inputs, checkboxes, colour inputs, range sliders, `kbd`, `.muted`, `.small`, `.hidden`, `.unit`. |
-| Workspaces | `body[data-ws='tank'] [data-ws='doppler']` and the reverse hide the other workspace's elements. (The workspace buttons use `data-workspace` so they are not hidden by this rule.) |
-| Top bar | `#topbar`, `.brand` (its "prototype" tag hidden below 1600 px), `.group`, `.seg`, `.ctl`, compact buttons, `.clock`, `.speed-out`, `#preset`. |
-| Layout | `main`; `#tools` (`var(--w, 214px)`) and `#inspector` (`var(--w, 312px)`), both `flex: none`; `h3`; `.ws-tools` groups; `.tool` buttons and their selected state; icons (`.ic.src`, `.ic.rcv`, `.ic.del`); `.mat`, `.tank-size`, `.grid-ctl`, `.wave-ctl` (wave speed block), `.res-warn` (resolution warning: body text with a `--danger` bar on the left, so it reads in every theme), `.colors`, `.custom-theme` (with the `.contrast.warn` readout), `.hint`; `#stage`, `.view`, `.overlay-hint`, `.draw-hint` (the tool hint centred above the bottom of the 2D view), `#scopePanel`, `.scope-head`, range controls, `.scope-grip`. |
+| Workspaces | `body:not([data-ws='doppler']) [data-ws='doppler']` (and the same for `tank` and `farfield`) hide elements marked for another workspace. |
+| Menu bar | `#menubar`, `.brand`, `#menus`, `.menu-btn` (open: accent-dim background with accent text, like a selected tool), `.ws-badge`; popups `.menu-pop` (fixed position), items `.mi` (a grid: check mark, label, key, submenu arrow; hover and keyboard focus share one highlight, and every part of a highlighted item uses `--accent-text`), `.menu-sep`, `.menu-head`. |
+| Ribbon | `#ribbon` (wraps on narrow windows), `.rgroup` (separated groups), `.ricon` (icon buttons, 32 × 30; `.on` for pressed toggles), `.rseg` (the edges pair), `.rfield` (an icon with its slider or number box), `.svg-ic`, `.clock`, `.speed-out`. |
+| Tooltip and dialogs | `.tip-float` (text colour on panel colour, inverted, so it reads in every theme); `dialog.dlg` with `::backdrop`, `.dlg-body`, `.dlg-field`, `.dlg-actions`, `button.primary`, `table.keys` (the shortcuts dialog). |
+| Layout | `main`; `#tools` (`var(--w, 214px)`) and `#inspector` (`var(--w, 312px)`), both `flex: none`; `h3`; `.ws-tools` groups; `.tool` buttons and their selected state; icons (`.ic.src`, `.ic.rcv`, `.ic.del`); `.mat`, `.res-warn` (resolution warning: body text with a `--danger` bar on the left, so it reads in every theme), `.colors`, `.custom-theme` (with the `.contrast.warn` readout, inside the colours dialog), `.curve-shape` (the curve shape picker), `.rfield.tank-size`; `#stage`, `.view`, `.overlay-hint`, `.draw-hint` (the tool hint centred above the bottom of the 2D view), `#scopePanel`, `.scope-head`, range controls, `.scope-grip`. |
 | Inspector | `.prop-head`, `.row` / `.row.num` (label, slider, number box, 38 px unit column so "mm/s²" fits), `.btn-row`, `.info`, `#objlist` rows. |
 | Tones editor | `.tones`, `.tone-row` grid. |
 | Side panel grips | `.side-grip`: an 8 px flex item with −4 px margins, so it overlaps the panel border without taking space; its `::after` line turns accent on hover and while dragging. `body.resizing-x` keeps the col-resize cursor and stops text selection during a drag. The narrow-window media query also uses `var(--w, …)`. |
 | Collapsible panels | `.collapse-btn`, `.side.collapsed` rails with vertical `.rail-label`, the collapsed scope panel. Id-based rules, because `#tools` width would otherwise win on specificity. |
+| Extra viewports | `.view.extra` (a column: `.vp-head` title bar with `.vp-title`, `.vp-ctl`, `.vp-check`, `.vp-close`; `.vp-body` holding the canvas). |
 | 2D zoom control | `.zoom-ctl`. |
 
 ## Rules to keep
@@ -80,3 +83,7 @@ attribute change.
 - **User widths go through `--w`**, never an inline `width`: an inline width
   would beat the collapsed rule and a collapsed panel would stay wide.
 - **`data-ws` is reserved** for marking workspace-specific elements.
+- **Highlights pair background and text**: anything on `--accent-dim` uses
+  `--accent-text` for all its text (including keys and arrows in menus). In
+  High contrast, `--accent-text` is black for yellow rows, so using it on a
+  dark background makes text vanish.

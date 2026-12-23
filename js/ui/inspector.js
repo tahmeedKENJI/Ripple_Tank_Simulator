@@ -18,9 +18,14 @@
 
   /** Open-water wavelength of each tone, e.g. "λ ≈ 25.0 / 15.0 mm in open water". */
   function lambdaText(o) {
-    const l = RT.tonesOf(o).filter((t) => t.freq > 0).map((t) => (RT.const.C_CELLS / t.freq).toFixed(1));
+    const C = RT.const.C_CELLS;
+    if (o.wave === 'chirp') return `λ ≈ ${(C / o.freq).toFixed(1)} → ${(C / o.chirpTo).toFixed(1)} mm in open water (sweep)`;
+    const l = RT.tonesOf(o).filter((t) => t.freq > 0).map((t) => (C / t.freq).toFixed(1));
     return `λ ≈ ${l.join(' / ')} mm in open water`;
   }
+
+  /** Frequencies a source sends (a chirp: its start and end). */
+  const freqsOf = (o) => (o.wave === 'chirp' ? [o.freq, o.chirpTo] : RT.tonesOf(o).map((t) => t.freq)).filter((f) => f > 0);
 
   /**
    * Warning when a tone's wavelength is too short for the 1 mm grid: below
@@ -29,7 +34,7 @@
    */
   function resolutionWarning(o) {
     const K = RT.const;
-    const lmin = Math.min(...RT.tonesOf(o).filter((t) => t.freq > 0).map((t) => K.C_CELLS / t.freq));
+    const lmin = Math.min(...freqsOf(o).map((f) => K.C_CELLS / f));
     if (!(lmin < K.MIN_CELLS_PER_WAVE)) return '';
     return `The shortest wave here is ${lmin.toFixed(1)} mm, under ${K.MIN_CELLS_PER_WAVE} grid cells: it travels too slowly and unevenly`
       + (lmin <= 3.2 ? ', and at 3 mm it barely leaves the source' : '')
@@ -158,7 +163,7 @@
             <button data-act="addtone"${full ? ' disabled' : ''}>Add tone</button></div>
           ${tones.length ? `<div class="tone-row tone-cols muted small"><span class="tone-n">#</span><span>Freq.</span><span></span><span>Amp.</span><span>Phase</span><span></span><span></span></div>` : ''}
           ${rows}
-          <p class="muted small tone-note">${tones.length
+          <p class="muted small tone-note">${o.wave === 'chirp' ? 'A chirp sweeps only the main tone; extra tones are silent while the waveform is a chirp. ' : ''}${tones.length
             ? `Tone 1 is the main frequency above; the source sends the sum of all ${tones.length + 1}.`
             : 'Add tones to send several frequencies at once; tone 1 is the main frequency above.'}</p>
         </div>`;
@@ -233,8 +238,8 @@
       const app = this.app;
       const items = app.objects.map((o) => {
         const color = swatchOf(o);
-        const sub = o.kind === 'obstacle' ? RT.MATERIALS[o.material].label.split(' ')[0]
-          : o.type === 'path' ? { none: 'Path', source: 'Path · Tx', receiver: 'Path · Rx' }[o.carries]
+        const sub = o.type === 'path' ? { none: 'Path', source: 'Path · Tx', receiver: 'Path · Rx', obstacle: 'Path · obstacle' }[o.carries]
+          : o.kind === 'obstacle' ? (RT.MATERIALS[o.material].short || RT.MATERIALS[o.material].label.split(' ')[0])
             : RT.TYPES[o.type].label;
         return `<li data-id="${o.id}" class="${app.isSelected(o) ? 'sel' : ''}">
           <span class="ico" style="color:${color}">${KIND_ICON[o.kind]}</span>

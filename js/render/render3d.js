@@ -55,6 +55,7 @@
     float specK = u_spec;
     if (v_mat > 0.5 && v_mat < 1.5) { base = u_wall; specK = 0.15; }
     else if (v_mat > 1.5 && v_mat < 2.5) { base = u_opaque; specK = 0.05; }
+    else if (v_mat > 3.5) { base = mix(base, u_wall, 0.45); specK = 0.1; } // partly reflective
     else if (v_mat > 2.5) base = mix(base, u_refr, u_refrMix);
     vec3 col = base * (0.55 + 0.55 * diff) + vec3(specK) * spec;
     outColor = vec4(col, 1.0);
@@ -336,8 +337,8 @@
           for (let k = 0; k <= n; k++) pts.push(RT.objects.toWorld(o, 0, (k / n - 0.5) * L));
           pts = pts.filter(([x, y]) => x >= 0 && y >= 0 && x <= sim.W - 1 && y <= sim.H - 1);
         }
-        if (o.type === 'rxarray') {
-          pts = RT.objects.elementPositions(o).filter(([x, y]) => x >= 0 && y >= 0 && x <= sim.W - 1 && y <= sim.H - 1);
+        if (o.type === 'rxarray' || o.type === 'curverx' || o.type === 'curvesrc') {
+          pts = (o.type === 'curvesrc' ? RT.paths.elementPoints(o) : RT.objects.elementPositions(o)).filter(([x, y]) => x >= 0 && y >= 0 && x <= sim.W - 1 && y <= sim.H - 1);
         }
         const c = hexToRgb(o.color);
         for (const [x, y] of pts) {

@@ -1,12 +1,14 @@
-// Doppler Zone paths: curves drawn in the tank that carry a moving point
-// source or receiver.
+// Drawn curves: Doppler Zone paths (which carry a moving point source,
+// receiver or obstacle) and the curves of curve arrays (sources or
+// receivers spread along a curve).
 //
-// A path is an object record of type 'path' (see objects.js). Its shape is
-// stored in the object's local frame (origin at its pivot, rotated by
-// o.angle):
+// A curve is part of an object record (type 'path', 'curvesrc' or
+// 'curverx', see objects.js). Its shape is stored in the object's local
+// frame (origin at its pivot, rotated by o.angle). Paths have their pivot at
+// the drawing's centre; curve arrays (pivotAt: 'start') at the curve's start.
 //   shape 'line'   pts: [[x, y], [x, y]]
-//   shape 'circle' r (centre at the pivot); starts at local (r, 0), runs
-//                  clockwise on screen
+//   shape 'circle' r; centre at the pivot, or at (-r, 0) when the pivot is
+//                  the start; starts at angle 0, runs clockwise on screen
 //   shape 'pen'    anchors: [{ x, y, ix, iy, ox, oy }] (in / out Bezier
 //                  handles as offsets from the anchor), closed: bool
 //   shape 'free'   pts: [[x, y], ...] (a simplified freehand stroke)
@@ -42,9 +44,10 @@
     switch (o.shape) {
       case 'circle': {
         const r = Math.max(1, o.r);
+        const cx = o.pivotAt === 'start' ? -r : 0;
         const n = Math.max(32, Math.ceil((2 * Math.PI * r) / 2));
         const out = [];
-        for (let k = 0; k <= n; k++) { const a = (2 * Math.PI * k) / n; out.push([r * Math.cos(a), r * Math.sin(a)]); }
+        for (let k = 0; k <= n; k++) { const a = (2 * Math.PI * k) / n; out.push([cx + r * Math.cos(a), r * Math.sin(a)]); }
         return out;
       }
       case 'pen': {
@@ -135,9 +138,10 @@
       const [a, b] = stack.pop();
       let far = -1, fd = tol;
       const [ax, ay] = pts[a], [bx, by] = pts[b];
-      const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+      const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
       for (let i = a + 1; i < b; i++) {
-        const d = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / len;
+        // Distance to the chord, or to its start when the stroke closes on itself.
+        const d = len > 1e-9 ? Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / len : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
         if (d > fd) { fd = d; far = i; }
       }
       if (far >= 0) { keep[far] = 1; stack.push([a, far], [far, b]); }
@@ -154,11 +158,22 @@
   };
 
   /**
-   * Turn a finished drawing (world coordinates) into options for
-   * RT.objects.create('path', x, y, opts): the pivot sits at the drawing's
-   * centre and the shape is stored relative to it.
+   * Turn a finished drawing (world coordinates) into { x, y, opts } for
+   * RT.objects.create: the pivot sits at the drawing's centre, or with
+   * pivot 'start' at the curve's start, and the shape is stored relative to it.
    */
-  function fromDrawing(d) {
+  function fromDrawing(d, pivot = 'centre') {
+    if (pivot === 'start') {
+      if (d.shape === 'circle') return { x: d.c[0] + d.r, y: d.c[1], opts: { shape: 'circle', r: d.r, pivotAt: 'start' } };
+      if (d.shape === 'line') return { x: d.a[0], y: d.a[1], opts: { shape: 'line', pts: [[0, 0], [d.b[0] - d.a[0], d.b[1] - d.a[1]]], pivotAt: 'start' } };
+      if (d.shape === 'pen') {
+        const [cx, cy] = [d.anchors[0].x, d.anchors[0].y];
+        const anchors = d.anchors.map((a) => ({ x: a.x - cx, y: a.y - cy, ix: a.ix, iy: a.iy, ox: a.ox, oy: a.oy }));
+        return { x: cx, y: cy, opts: { shape: 'pen', anchors, closed: !!d.closed, pivotAt: 'start' } };
+      }
+      const [cx, cy] = d.pts[0];
+      return { x: cx, y: cy, opts: { shape: 'free', pts: d.pts.map(([x, y]) => [x - cx, y - cy]), pivotAt: 'start' } };
+    }
     if (d.shape === 'circle') return { x: d.c[0], y: d.c[1], opts: { shape: 'circle', r: d.r } };
     if (d.shape === 'line') {
       const [cx, cy] = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
@@ -238,10 +253,44 @@
 
   const carries = (o) => o.type === 'path' && o.carries && o.carries !== 'none';
 
-  /** Advance every carrier and move each moving source's driven cells. */
+  /**
+   * The obstacle a path carries, as an ordinary obstacle record at the
+   * carrier's current position: a line stands across the direction of
+   * travel (a moving mirror or piston), a box is aligned with it.
+   */
+  function carriedObstacle(o) {
+    const L = poly(o).length, s = mover(o).s;
+    const sa = o.direction === 'reverse' ? L - s : s;
+    const [x, y] = pointAt(o, sa);
+    const [tx, ty] = tangentAt(o, sa);
+    const a = Math.atan2(ty, tx);
+    const shape = o.obShape || 'line';
+    return {
+      type: shape, kind: 'obstacle', x, y, angle: shape === 'line' ? a + Math.PI / 2 : a,
+      length: o.obLen, thickness: o.obThick, w: o.obW, h: o.obH, r: o.obR,
+      material: o.material || 'reflective', n: o.n, reflect: o.reflect,
+    };
+  }
+
+  /** Stamp every carried obstacle into the solver at its current position. */
+  function stampObstacles(objects, sim) {
+    let st = null;
+    for (const o of objects) {
+      if (o.type !== 'path' || o.carries !== 'obstacle') continue;
+      const c = RT.objects.obstacleCells(sim, carriedObstacle(o), true);
+      if (!st) st = { cells: [], mat: [], c2: [], absorb: [], pdamp: [] };
+      for (let k = 0; k < c.cells.length; k++) {
+        st.cells.push(c.cells[k]); st.mat.push(c.mat[k]); st.c2.push(c.c2[k]); st.absorb.push(c.absorb[k]); st.pdamp.push(c.pdamp[k]);
+      }
+    }
+    sim.applyDynamic(st);
+  }
+
+  /** Advance every carrier, move each moving source's driven cells and each moving obstacle. */
   function advanceAll(objects, sim, dt) {
-    let any = false;
-    for (const o of objects) if (carries(o)) { advance(o, dt); any = true; }
+    let any = false, obstacles = false;
+    for (const o of objects) if (carries(o)) { advance(o, dt); any = true; if (o.carries === 'obstacle') obstacles = true; }
+    if (obstacles || sim.dynCells.length) stampObstacles(objects, sim);
     if (!any) return;
     for (const el of sim.elements) {
       if (!el.mover) continue;
@@ -250,6 +299,20 @@
       el.cells = b.cells;
       el.w = b.w;
     }
+  }
+
+  /**
+   * Positions of a curve array's N elements, equally spaced along the curve
+   * by arc length (on a closed curve the last one does not repeat the first).
+   */
+  function elementPoints(o) {
+    const N = Math.max(1, Math.round(o.elements));
+    const L = poly(o).length;
+    if (N === 1) return [pointAt(o, 0)];
+    const step = poly(o).closed ? L / N : L / (N - 1);
+    const out = [];
+    for (let k = 0; k < N; k++) out.push(pointAt(o, k * step));
+    return out;
   }
 
   function resetAll(objects) {
@@ -272,16 +335,22 @@
 
   // -------------------------------------------------------------- editing
 
-  /** Drag handles in local coordinates (see RT.objects.handles). */
+  /**
+   * Drag handles in local coordinates (see RT.objects.handles). A curve
+   * whose pivot is its start has no handle there: dragging the pivot moves it.
+   */
   function handles(o) {
     const out = [];
+    const fromStart = o.pivotAt === 'start';
     if (o.shape === 'line') {
-      o.pts.forEach((p, k) => out.push({ lx: p[0], ly: p[1], apply: (o, lx, ly) => { o.pts[k] = [lx, ly]; } }));
+      o.pts.forEach((p, k) => { if (!(fromStart && k === 0)) out.push({ lx: p[0], ly: p[1], apply: (o, lx, ly) => { o.pts[k] = [lx, ly]; } }); });
     } else if (o.shape === 'circle') {
-      out.push({ lx: o.r, ly: 0, apply: (o, lx, ly) => { o.r = clamp(Math.hypot(lx, ly), 3, 2000); } });
+      if (fromStart) out.push({ lx: -2 * o.r, ly: 0, apply: (o, lx, ly) => { o.r = clamp(Math.hypot(lx, ly) / 2, 3, 1000); } });
+      else out.push({ lx: o.r, ly: 0, apply: (o, lx, ly) => { o.r = clamp(Math.hypot(lx, ly), 3, 2000); } });
     } else if (o.shape === 'pen') {
       (o.anchors || []).forEach((a, k) => {
-        out.push({
+        if (fromStart && k === 0 && !(a.ox || a.oy)) return;
+        if (!(fromStart && k === 0)) out.push({
           lx: a.x, ly: a.y,
           apply: (o, lx, ly) => { o.anchors[k].x = lx; o.anchors[k].y = ly; },
         });
@@ -307,5 +376,6 @@
     get VMAX() { return vmax(); },
     poly, invalidate, pointAt, distanceTo, boundRadius, simplify, fromDrawing,
     reset, resetAll, advance, advanceAll, pos, tangentAt, speedNow, info, handles, isClosed,
+    carriedObstacle, stampObstacles, elementPoints,
   };
 })();

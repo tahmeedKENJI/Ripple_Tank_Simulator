@@ -20,7 +20,7 @@ app shows the "needs WebGL2" message.
 | Program | Stage | What it does |
 |---|---|---|
 | Surface | vertex | Per vertex: grid position `a_xy`, height `a_h`, material `a_mat`. Height becomes `tanh(a_h × gain) × u_hs` (the same compression as 2D). Reflective vertices are lifted to 16 (walls), opaque to `6 + 0.3 × height` (blocks). Positions are centred on the tank. |
-| Surface | fragment | Normal from screen-space derivatives of the position (`dFdx`, `dFdy`), so no normal buffer is needed. Diffuse plus Blinn-Phong specular from a fixed light. Base colour from the three wave colours (trough → flat → peak), replaced by the wall or opaque colour, or mixed with the refractive tint. |
+| Surface | fragment | Normal from screen-space derivatives of the position (`dFdx`, `dFdy`), so no normal buffer is needed. Diffuse plus Blinn-Phong specular from a fixed light. Base colour from the three wave colours (trough → flat → peak), replaced by the wall or opaque colour, or mixed with the refractive tint; partly reflective cells (`a_mat` 4) are mixed 45% towards the wall colour. |
 | Markers | vertex + fragment | Coloured lines (posts) and round points (caps). |
 
 ## Mesh
@@ -29,7 +29,7 @@ app shows the "needs WebGL2" message.
 
 - `a_xy`: static buffer of cell coordinates;
 - `a_h`: dynamic buffer, refreshed every frame from `sim.p`;
-- `a_mat`: dynamic buffer, refreshed only when `sim.mediumVersion` changes;
+- `a_mat`: dynamic buffer, refreshed only when `sim.mediumVersion` changes (every step while an obstacle moves);
 - an index buffer of two triangles per grid square (`Uint32` indices, since
   large tanks exceed 65 536 vertices).
 
@@ -59,8 +59,9 @@ app shows the "needs WebGL2" message.
    theme 3D colours, gain, height scale `hs = 7`, eye); draw the mesh.
 4. Posts: one per point source, receiver, headlight, laser and path carrier
    (at its current position); posts every
-   ~50 mm along line sources and arrays; one per receiver-array element
-   (skipping points outside the tank). Each runs from the surface height at
+   ~50 mm along line sources and arrays; one per element of receiver arrays
+   and of curve arrays (sources and receivers on a curve), skipping points
+   outside the tank. Each runs from the surface height at
    its foot up to 26 (sources) or 34 (receivers), with a round cap. Marker
    buffers are rebuilt each frame (`STREAM_DRAW`).
 

@@ -9,9 +9,54 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Menus, ribbon, Far-field workspace, curve arrays, new obstacles (`development_claude`)
+
+Commit "Menu bar and ribbon, Far-field workspace with beam patterns, curve
+arrays, chirps, partly reflective, freehand and moving obstacles".
+
+- **Interface**: a menu bar (File, Edit, View, Create, Workspace,
+  Preferences, Help) and an icon ribbon (playback, grid and snapping, wave
+  speed, playback speed, gain, edges, tank size) with floating labels; the
+  tools panel keeps only editing and creation tools; dialogs for keyboard
+  shortcuts, saving presets, colours and confirmations.
+- **File menu**: Restore defaults; Save preset (in the browser or as a file);
+  Load preset (built-in, saved, from file); Delete saved preset.
+- **View menu**: up to two extra viewports (2D view or beam pattern), the
+  beam pattern on the tank, a gridlines toggle.
+- **Far-field workspace**: a 900 × 700 mm tank, eight presets with 12 mm
+  waves, a live far-field beam pattern computed from the simulation, and the
+  Fraunhofer distance around the selected source.
+- **New objects**: sources and receivers on a curve (line, circle, pen or
+  freehand; steerable sources), freehand obstacles, the partly reflective
+  material, and paths that carry an obstacle (moving mirrors). New Doppler
+  preset: *Moving mirror*.
+- **Chirp** waveform for every source.
+- **Drawing** snaps while you draw (with a cursor marker), including the
+  start and end of freehand strokes. Fixed: closed freehand strokes were
+  thrown away by the simplifier.
+- Every source, detector and obstacle is now available in every workspace;
+  the Ripple tank workspace is now called Stationary.
+- Docs: user manual rewritten for the new interface and features; code
+  explanations updated, with new documents for `farfield.js`, `beam.js`,
+  `icons.js` and `menus.js`; design process; brainstorming updated (chirp,
+  partly reflective walls and moving obstacles removed; focusing and
+  tapering of curve arrays, and pen-drawn obstacles, kept as the parts not
+  yet built).
+- Verified: partly reflective walls and solids within 1% straight on and 4%
+  tilted, at 15 and 30 Hz; moving mirror 22.56 Hz against 22.50; far-field
+  transform against a point source and steered arrays (within 0.7 dB and
+  0.4°); chirp frequency within 0.05 Hz; the earlier Doppler, kinematics and
+  wave-speed checks unchanged after the solver changes. Browser tests of every
+  menu, the ribbon and tooltips, presets in the browser, as files and from
+  files, restore defaults, viewports (including editing in an extra 2D view),
+  the far-field workspace, curve tools with snapping, freehand and moving
+  obstacles, chirps, persistence; all earlier browser tests re-run (adapted
+  to the new controls) with no page errors; contrast audit of all five
+  themes including menus, tooltip and dialogs.
+
 ### 2026-12-22: Abandoned ideas file (`development_claude`)
 
-Commit "Docs: abandoned ideas file".
+Commit `4ca3402` "Docs: abandoned ideas file".
 
 - New [docs/abandoned_ideas.md](../abandoned_ideas.md): each dropped idea
   with its title and reason for abandonment. Seeded with the spectrum view.

@@ -8,7 +8,7 @@
   const traced = (o) => o.kind === 'source' || o.kind === 'receiver';
 
   /** Number of recorded channels for an object. */
-  const channels = (o) => (o.type === 'rxarray' ? RT.objects.elementPositions(o).length : 1);
+  const channels = (o) => (RT.objects.isRxArray(o) ? RT.objects.elementPositions(o).length : 1);
 
   /** Ring buffers of per-step samples: one Float32Array per channel per object. */
   class Recorder {
@@ -55,7 +55,7 @@
         if (!list) continue;
         if (o.kind === 'source') list[0][h] = RT.signal(o, t);
         else if (o.type === 'path') { const [x, y] = RT.paths.pos(o); list[0][h] = sim.sample(x, y); }
-        else if (o.type === 'rxarray') {
+        else if (RT.objects.isRxArray(o)) {
           const pts = RT.objects.elementPositions(o);
           for (let k = 0; k < list.length && k < pts.length; k++) list[k][h] = sim.sample(pts[k][0], pts[k][1]);
         } else list[0][h] = sim.sample(o.x, o.y);
@@ -91,7 +91,7 @@
 
   /** Minimum lane height for a trace: arrays get room for their elements. */
   function laneMin(o) {
-    if (o.type !== 'rxarray') return LANE_MIN;
+    if (!RT.objects.isRxArray(o)) return LANE_MIN;
     const N = channels(o);
     return o.display === 'image' ? Math.max(70, Math.min(160, N * 4)) : Math.max(90, Math.min(240, N * 12));
   }
@@ -260,7 +260,7 @@
         ctx.beginPath();
         ctx.rect(GUTTER, y0 + 1, W, laneH - 2);
         ctx.clip();
-        if (o.type === 'rxarray') this.drawArray(o, n, y0, laneH, W, scale, T);
+        if (RT.objects.isRxArray(o)) this.drawArray(o, n, y0, laneH, W, scale, T);
         else {
           const mid = y0 + laneH / 2;
           ctx.strokeStyle = T.zero;
@@ -296,8 +296,8 @@
         const kindLabel = o.type === 'path'
           ? (o.kind === 'source' ? 'moving source' : 'moving receiver')
           : o.kind === 'source'
-            ? { array: 'array', headlight: 'reflector', linesrc: 'line', point: 'point', laser: 'laser' }[o.type] + ' drive'
-            : o.type === 'rxarray' ? `array, ${app.recorder.channelCount(o.id)} el.` : 'receiver';
+            ? { array: 'array', headlight: 'reflector', linesrc: 'line', point: 'point', laser: 'laser', curvesrc: 'curve array' }[o.type] + ' drive'
+            : RT.objects.isRxArray(o) ? `array, ${app.recorder.channelCount(o.id)} el.` : 'receiver';
         ctx.fillText(kindLabel, 10, y0 + 29);
         ctx.fillText('pk ' + peak.toFixed(3), 10, y0 + 42);
         const fixed = o.kind === 'receiver' && app.scopeRange !== 'auto';

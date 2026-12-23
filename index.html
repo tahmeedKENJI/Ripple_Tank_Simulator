@@ -7,40 +7,52 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header id="topbar">
-    <div class="brand"><span class="mark">Ripple tank</span> <span class="tag">prototype</span></div>
-
-    <div class="group seg" id="wsSeg" role="group" aria-label="Workspace">
-      <button data-workspace="tank" class="on" title="Ripple tank: sources, receivers and obstacles">Ripple tank</button>
-      <button data-workspace="doppler" title="Doppler Zone: sources and receivers moving along drawn paths">Doppler Zone</button>
-    </div>
-
-    <div class="group">
-      <button id="btnPlay" title="Play / pause (Space)">❚❚ Pause</button>
-      <button id="btnStep" title="Advance one frame while paused">Step</button>
-      <button id="btnResetWaves" title="Flatten the water and restart time">Reset waves</button>
-      <button id="btnClear" title="Remove everything from the tank">Clear tank</button>
-      <span id="clock" class="clock">t = 0.00 s</span>
-    </div>
-
-    <div class="group seg" id="viewSeg" role="group" aria-label="View">
-      <button data-view="2d" class="on" title="2D top view (1)">2D top</button>
-      <button data-view="3d" title="3D view (2)">3D</button>
-      <button data-view="split" title="Side by side (3)">Split</button>
-    </div>
-
-    <div class="group">
-      <label class="ctl" title="Playback speed as a fraction of real time">Speed <input type="range" id="speed" min="0" max="100" step="1"> <output id="speedLabel" class="speed-out">0.10×</output></label>
-      <label class="ctl">Gain <input type="range" id="gain" min="0.3" max="10" step="0.1"></label>
-      <label class="ctl">Edges
-        <select id="edges">
-          <option value="absorb">Absorbing</option>
-          <option value="reflect">Reflective</option>
-        </select>
-      </label>
-      <select id="preset" aria-label="Load preset"></select>
-    </div>
+  <!-- Menu bar: filled by js/ui/menus.js from the menu definitions in app.js. -->
+  <header id="menubar">
+    <div class="brand"><span class="mark">Ripple tank</span></div>
+    <nav id="menus" role="menubar" aria-label="Main menu"></nav>
+    <div class="ws-badge" id="wsBadge" title="Current workspace (Workspace menu)"></div>
   </header>
+
+  <!-- Ribbon: icon controls; hover or focus shows each one's name (data-tip). -->
+  <div id="ribbon" role="toolbar" aria-label="Simulation controls">
+    <div class="rgroup" aria-label="Playback">
+      <button class="ricon" id="btnPlay" data-tip="Pause (Space)" data-icon="pause"></button>
+      <button class="ricon" id="btnStep" data-tip="Step: advance one frame while paused" data-icon="step"></button>
+      <button class="ricon" id="btnResetWaves" data-tip="Reset waves: flatten the water and restart time" data-icon="reset"></button>
+      <button class="ricon" id="btnClear" data-tip="Clear tank: remove everything" data-icon="clear"></button>
+      <span id="clock" class="clock" data-tip="Simulated time">t = 0.00 s</span>
+    </div>
+    <div class="rgroup" aria-label="Grid">
+      <button class="ricon toggle" id="gridShow" data-tip="Gridlines" data-icon="grid" aria-pressed="true"></button>
+      <label class="rfield" data-tip="Gridline opacity"><span class="ri" data-icon="opacity"></span>
+        <input type="range" id="gridOpacity" min="0" max="100" step="1" aria-label="Gridline opacity"></label>
+      <label class="rfield" data-tip="Grid spacing (mm)"><span class="ri" data-icon="spacing"></span>
+        <input type="number" id="gridStep" min="2" max="200" step="1" aria-label="Grid spacing in mm"></label>
+      <button class="ricon toggle" id="snapMove" data-tip="Snap to grid (hold Alt to place freely)" data-icon="magnet" aria-pressed="false"></button>
+      <button class="ricon toggle" id="snapRot" data-tip="Snap rotation" data-icon="angle" aria-pressed="false"></button>
+      <label class="rfield" data-tip="Rotation snap interval (°)"><span class="ri" data-icon="angleStep"></span>
+        <input type="number" id="rotStep" min="0.5" max="180" step="0.5" aria-label="Rotation snap interval in degrees"></label>
+    </div>
+    <div class="rgroup" aria-label="Simulation">
+      <label class="rfield" id="waveField"><span class="ri" data-icon="wave"></span>
+        <input type="range" id="waveSpeed" min="50" max="1000" step="10" aria-label="Wave speed">
+        <input type="number" id="waveSpeedNum" min="50" max="1000" step="10" aria-label="Wave speed in mm per second"></label>
+      <label class="rfield" data-tip="Playback speed (fraction of real time)"><span class="ri" data-icon="speed"></span>
+        <input type="range" id="speed" min="0" max="100" step="1" aria-label="Playback speed"> <output id="speedLabel" class="speed-out">0.10×</output></label>
+      <label class="rfield" data-tip="Gain: display brightness of the waves"><span class="ri" data-icon="gain"></span>
+        <input type="range" id="gain" min="0.3" max="10" step="0.1" aria-label="Gain"></label>
+      <div class="rseg" role="group" aria-label="Tank edges">
+        <button class="ricon" data-edges="absorb" data-tip="Edges: absorbing (waves leave the tank)" data-icon="edgeAbsorb"></button>
+        <button class="ricon" data-edges="reflect" data-tip="Edges: reflective (waves bounce back)" data-icon="edgeReflect"></button>
+      </div>
+      <label class="rfield tank-size" data-tip="Tank size, width × height (mm)"><span class="ri" data-icon="tank"></span>
+        <input type="number" id="tankW" step="10" aria-label="Tank width in mm">
+        <span class="times">×</span>
+        <input type="number" id="tankH" step="10" aria-label="Tank height in mm"></label>
+      <button class="ricon" id="tankFit" data-tip="Fit the tank to the view (keeps its area)" data-icon="fit"></button>
+    </div>
+  </div>
 
   <main>
     <aside id="tools" class="side">
@@ -53,109 +65,50 @@
       <button class="tool" data-tool="lasso" title="Draw around objects to select them (O)"><i class="ic">➰</i> Lasso select</button>
       <button class="tool" data-tool="delete" title="Click or drag across objects to delete them (D)"><i class="ic del">✕</i> Delete</button>
 
-      <div class="ws-tools" data-ws="tank">
+      <div class="ws-tools" data-ws="doppler">
+        <h3>Paths</h3>
+        <button class="tool" data-tool="dline" title="Straight path: drag from start to end (L)"><i class="ic">╱</i> Line</button>
+        <button class="tool" data-tool="dcircle" title="Circular path: drag from the centre (C)"><i class="ic">◯</i> Circle</button>
+        <button class="tool" data-tool="pen" title="Curved path from points and handles (G)"><i class="ic">✒</i> Pen</button>
+        <button class="tool" data-tool="free" title="Freehand path (F)"><i class="ic">✎</i> Free draw</button>
+        <p class="muted small tip">Select a path and choose what it carries in the Properties panel.</p>
+      </div>
+
       <h3>Sources</h3>
       <button class="tool" data-tool="point" title="Point source (P)"><i class="ic src">◉</i> Point</button>
       <button class="tool" data-tool="linesrc" title="Line source: parallel (plane) wavefronts (W)"><i class="ic src">┃</i> Line (plane wave)</button>
       <button class="tool" data-tool="array" title="Linear array (A)"><i class="ic src">⋮</i> Linear array</button>
       <button class="tool" data-tool="headlight" title="Point source in a parabolic reflector (H)"><i class="ic src">◖</i> Parabolic headlight</button>
       <button class="tool" data-tool="laser" title="Laser: a narrow Gaussian beam, collimated or focused (K)"><i class="ic src">▶</i> Laser</button>
+      <button class="tool" data-tool="curvesrc" title="Point sources spread along a curve you draw (I)"><i class="ic src">⁘</i> On a curve</button>
 
-      <h3>Receivers</h3>
+      <h3>Detectors</h3>
       <button class="tool" data-tool="receiver" title="Receiver probe (R)"><i class="ic rcv">⊕</i> Receiver</button>
       <button class="tool" data-tool="rxarray" title="Line of receivers; the scope shows every element (Y)"><i class="ic rcv">⋯</i> Receiver array</button>
-
+      <button class="tool" data-tool="curverx" title="Receivers spread along a curve you draw (T)"><i class="ic rcv">⁘</i> On a curve</button>
+      <div class="curve-shape" role="group" aria-label="Curve shape for sources and receivers on a curve">
+        <span class="muted small">Curve</span>
+        <button data-curve="line" title="Straight: drag from start to end">╱</button>
+        <button data-curve="circle" title="Circle: drag from the centre">◯</button>
+        <button data-curve="pen" title="Pen: click points, drag to curve">✒</button>
+        <button data-curve="free" title="Free draw">✎</button>
       </div>
 
-      <div class="ws-tools" data-ws="doppler">
-        <h3>Draw a path</h3>
-        <button class="tool" data-tool="dline" title="Straight path: drag from start to end (L)"><i class="ic">╱</i> Line</button>
-        <button class="tool" data-tool="dcircle" title="Circular path: drag from the centre (C)"><i class="ic">◯</i> Circle</button>
-        <button class="tool" data-tool="pen" title="Curved path from points and handles (G)"><i class="ic">✒</i> Pen</button>
-        <button class="tool" data-tool="free" title="Freehand path (F)"><i class="ic">✎</i> Free draw</button>
-        <p class="muted small tip">Select a path and choose what it carries in the Properties panel.</p>
-
-        <h3>Stationary</h3>
-        <button class="tool" data-tool="point" title="Point source that stays put (P)"><i class="ic src">◉</i> Point source</button>
-        <button class="tool" data-tool="receiver" title="Receiver that stays put (R)"><i class="ic rcv">⊕</i> Receiver</button>
-      </div>
-
-      <div class="ws-tools">
       <h3>Obstacles</h3>
       <label class="mat">Material
         <select id="material">
           <option value="reflective">Reflective</option>
           <option value="opaque">Opaque (absorbing)</option>
           <option value="refractive">Refractive</option>
+          <option value="partial">Partly reflective</option>
         </select>
       </label>
-      <button class="tool" data-tool="line" data-keys="L|Shift+L" title="Line wall"><i class="ic">─</i> Line</button>
-      <button class="tool" data-tool="parabola" data-keys="B|B" title="Parabola"><i class="ic">⊂</i> Parabola</button>
-      <button class="tool" data-tool="box" data-keys="X|X" title="Box"><i class="ic">▭</i> Box</button>
-      <button class="tool" data-tool="circle" data-keys="C|Shift+C" title="Circle"><i class="ic">○</i> Circle</button>
-      <button class="tool" data-tool="lens" data-keys="N|N" title="Biconvex lens"><i class="ic">⬮</i> Lens</button>
-      </div>
-
-      <h3>Tank</h3>
-      <div class="tank-size">
-        <input type="number" id="tankW" step="10" aria-label="Tank width in mm">
-        <span>×</span>
-        <input type="number" id="tankH" step="10" aria-label="Tank height in mm">
-        <span class="unit">mm</span>
-      </div>
-      <button id="tankFit" title="Reshape the tank to fill the 2D view (keeps its area)">Fit to view</button>
-      <p class="muted small tip">Or drag the tank's right / bottom edge in the 2D view.</p>
-      <div class="grid-ctl wave-ctl" title="Open-water wave speed, shared by both workspaces. Changing it restarts the waves.">
-        <span class="wave-label">Wave speed</span>
-        <div class="grid-row">
-          <input type="range" id="waveSpeed" min="50" max="1000" step="10" aria-label="Wave speed">
-          <input type="number" id="waveSpeedNum" min="50" max="1000" step="10" aria-label="Wave speed in mm per second"><span class="unit">mm/s</span>
-        </div>
-        <p class="muted small tip" id="waveInfo"></p>
-      </div>
-
-      <h3>Grid</h3>
-      <div class="grid-ctl">
-        <label class="grid-row"><span>Spacing</span>
-          <input type="number" id="gridStep" min="2" max="200" step="1" aria-label="Grid spacing in mm"><span class="unit">mm</span></label>
-        <label class="grid-row"><span>Opacity</span>
-          <input type="range" id="gridOpacity" min="0" max="100" step="1" aria-label="Gridline opacity">
-          <input type="number" id="gridOpacityNum" min="0" max="100" step="1" aria-label="Gridline opacity in percent"><span class="unit">%</span></label>
-        <label class="check"><input type="checkbox" id="snapMove"> Snap to grid</label>
-        <label class="check"><input type="checkbox" id="snapRot"> Snap rotation
-          <input type="number" id="rotStep" min="0.5" max="180" step="0.5" aria-label="Rotation snap interval in degrees"><span class="unit">°</span></label>
-        <p class="muted small tip">The pivot (marked on the selected object) snaps. Hold <kbd>Alt</kbd> while dragging to place freely.</p>
-      </div>
-
-      <h3>Appearance</h3>
-      <label class="mat">Theme
-        <select id="theme" aria-label="Theme"></select>
-      </label>
-      <div class="colors">
-        <label><input type="color" id="peakColor"> Peak</label>
-        <label><input type="color" id="flatColor"> Flat</label>
-        <label><input type="color" id="troughColor"> Trough</label>
-        <button id="colorReset" title="Back to this theme's wave colours">Reset</button>
-      </div>
-      <div class="custom-theme hidden" id="customTheme">
-        <span>Custom theme colours</span>
-        <div class="colors">
-          <label><input type="color" id="cBg"> Background</label>
-          <label><input type="color" id="cPanel"> Panel</label>
-          <label><input type="color" id="cText"> Text</label>
-          <label><input type="color" id="cAccent"> Accent</label>
-          <button id="cReset" title="Back to the default custom colours">Reset</button>
-        </div>
-        <p class="contrast small" id="cContrast" aria-live="polite"></p>
-      </div>
-
-      <div class="hint">
-        <p><b>Click</b> in the tank to place the active tool (hold <kbd>Shift</kbd> to keep placing).</p>
-        <p><b>Drag</b> objects to move them; drag the white squares to resize and the round dot to rotate. Drag the grips on the tank's edges to resize the tank.</p>
-        <p><b>Scroll</b> to zoom the tank; drag empty water (or middle-drag) to pan; <kbd>0</kbd> fits.</p>
-        <p><b>Shift</b>+click adds to the selection; drag one selected object to move them all.</p>
-        <p><kbd>Del</kbd> or right-click deletes · <kbd>Q</kbd>/<kbd>E</kbd> rotate · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates · <kbd>Space</kbd> pauses · <kbd>[</kbd> <kbd>]</kbd> <kbd>\</kbd> hide panels.</p>
-      </div>
+      <button class="tool" data-tool="line" data-keys="L|Shift+L|L" title="Line wall"><i class="ic">─</i> Line</button>
+      <button class="tool" data-tool="parabola" data-keys="B|B|B" title="Parabola"><i class="ic">⊂</i> Parabola</button>
+      <button class="tool" data-tool="box" data-keys="X|X|X" title="Box"><i class="ic">▭</i> Box</button>
+      <button class="tool" data-tool="circle" data-keys="C|Shift+C|C" title="Circle"><i class="ic">○</i> Circle</button>
+      <button class="tool" data-tool="lens" data-keys="N|N|N" title="Biconvex lens"><i class="ic">⬮</i> Lens</button>
+      <button class="tool" data-tool="freeform" data-keys="U|U|U" title="Freehand obstacle: drag to draw; end near the start to close it"><i class="ic">〰</i> Freehand</button>
     </aside>
     <div class="side-grip" data-panel="tools" title="Drag to resize the tools panel · double-click to reset" aria-hidden="true"></div>
 
@@ -176,6 +129,7 @@
           <div class="overlay-hint">Drag to orbit · right-drag or Shift+drag to pan · wheel to zoom · double-click to reset</div>
           <div class="no-gl-msg">3D view needs WebGL2, which this browser did not provide.</div>
         </div>
+        <!-- Extra viewports (View > Add viewport) are appended here. -->
       </div>
       <div id="scopePanel">
         <div class="scope-grip" title="Drag to resize the waveform panel" aria-hidden="true"></div>
@@ -218,17 +172,75 @@
     </aside>
   </main>
 
+  <div id="tip" class="tip-float" role="tooltip" hidden></div>
+
+  <dialog id="dlgShortcuts" class="dlg" aria-labelledby="dlgShortcutsTitle">
+    <h2 id="dlgShortcutsTitle">Keyboard shortcuts and mouse</h2>
+    <div class="dlg-body" id="shortcutsBody"></div>
+    <div class="dlg-actions"><button value="close" class="primary" data-close>Close</button></div>
+  </dialog>
+
+  <dialog id="dlgSavePreset" class="dlg" aria-labelledby="dlgSaveTitle">
+    <h2 id="dlgSaveTitle">Save preset</h2>
+    <div class="dlg-body">
+      <p class="muted">Saves this workspace's tank: its size and every object.</p>
+      <label class="dlg-field">Name <input type="text" id="presetName" maxlength="60" spellcheck="false"></label>
+    </div>
+    <div class="dlg-actions">
+      <button data-close>Cancel</button>
+      <button id="presetDownload">Download file</button>
+      <button id="presetSave" class="primary">Save in this browser</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgConfirm" class="dlg" aria-labelledby="dlgConfirmTitle">
+    <h2 id="dlgConfirmTitle"></h2>
+    <div class="dlg-body"><p id="dlgConfirmText"></p></div>
+    <div class="dlg-actions"><button data-close>Cancel</button><button id="dlgConfirmOk" class="primary danger-btn">OK</button></div>
+  </dialog>
+
+  <dialog id="dlgColors" class="dlg" aria-labelledby="dlgColorsTitle">
+    <h2 id="dlgColorsTitle">Colours</h2>
+    <div class="dlg-body">
+      <h3>Wave colours</h3>
+      <div class="colors">
+        <label><input type="color" id="peakColor"> Peak</label>
+        <label><input type="color" id="flatColor"> Flat</label>
+        <label><input type="color" id="troughColor"> Trough</label>
+        <button id="colorReset" title="Back to this theme's wave colours">Reset</button>
+      </div>
+      <div class="custom-theme hidden" id="customTheme">
+        <h3>Custom theme colours</h3>
+        <div class="colors">
+          <label><input type="color" id="cBg"> Background</label>
+          <label><input type="color" id="cPanel"> Panel</label>
+          <label><input type="color" id="cText"> Text</label>
+          <label><input type="color" id="cAccent"> Accent</label>
+          <button id="cReset" title="Back to the default custom colours">Reset</button>
+        </div>
+        <p class="contrast small" id="cContrast" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="dlg-actions"><button class="primary" data-close>Done</button></div>
+  </dialog>
+
+  <input type="file" id="presetFile" accept=".json,application/json" hidden>
+
   <!-- Plain scripts (no modules) so the page also works when opened straight from disk. -->
   <script src="js/core/constants.js"></script>
   <script src="js/core/math.js"></script>
   <script src="js/core/simulation.js"></script>
+  <script src="js/core/farfield.js"></script>
   <script src="js/ui/themes.js"></script>
   <script src="js/model/objects.js"></script>
   <script src="js/model/paths.js"></script>
   <script src="js/render/render2d.js"></script>
   <script src="js/render/render3d.js"></script>
   <script src="js/render/scope.js"></script>
+  <script src="js/render/beam.js"></script>
   <script src="js/ui/presets.js"></script>
+  <script src="js/ui/icons.js"></script>
+  <script src="js/ui/menus.js"></script>
   <script src="js/ui/inspector.js"></script>
   <script src="js/ui/app.js"></script>
 </body>

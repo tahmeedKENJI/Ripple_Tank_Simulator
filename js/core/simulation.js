@@ -21,11 +21,23 @@
 // Opaque obstacles are a matched absorber: the same damping on p and v keeps
 // the impedance equal to open water's, so waves enter without bouncing.
 //
+// Partly reflective obstacles use p-only damping (pdamp): damping p alone
+// acts like a resistive shunt across the water, so a thin layer reflects a
+// fixed fraction of the wave at every frequency (a fully damped layer is the
+// p = 0 wall). Behind a solid shape's damped skin sits an unblurred
+// absorber ramp (absorb) on p and v, so what is not reflected is absorbed.
+//
+// Moving obstacles (Doppler Zone paths) are stamped on top of the static
+// media every step by applyDynamic(): the cells they leave get their static
+// values back and only the changed cells' coefficients are recomputed.
+//
 // Per-cell media:
 //   wall   - reflective obstacle: p is pinned to 0 (hard reflection)
 //   c2     - kappa = (c dt/dx)^2; refractive obstacles lower it by 1/n^2
 //   opaque - damping rate of absorbing obstacles (blurred into a ramp)
-//   mat    - material id for rendering (0 water, 1 reflective, 2 opaque, 3 refractive)
+//   absorb - extra damping on p and v, not blurred (partial solids, moving obstacles)
+//   pdamp  - damping on p only (partly reflective skins and walls)
+//   mat    - material id for rendering (0 water, 1 reflective, 2 opaque, 3 refractive, 4 partial)
 (function () {
   const K = RT.const;
 
@@ -53,7 +65,12 @@
       this.wall = new Uint8Array(N);
       this.mat = new Uint8Array(N);
       this.opaque = new Float32Array(N);
+      this.absorb = new Float32Array(N);
+      this.pdamp = new Float32Array(N);
       this.scratch = new Float32Array(N);
+      this.base = null;        // static media saved for moving obstacles (see applyDynamic)
+      this.dynCells = [];      // cells currently stamped by moving obstacles
+      this.dynMark = new Uint8Array(N);
       // PML damping profiles along x (per column) and y (per row), at cell
       // centres and at faces.
       this.sx = new Float32Array(W);
@@ -126,6 +143,10 @@
       this.wall.fill(0);
       this.mat.fill(0);
       this.opaque.fill(0);
+      this.absorb.fill(0);
+      this.pdamp.fill(0);
+      this.base = null;
+      this.dynCells = [];
     }
 
     /**
@@ -150,28 +171,82 @@
         }
       }
       this.buildPml();
-      const { sx, sxF, sy, syF, inPml } = this;
+      for (let i = 0; i < W * H; i++) this.coeffs(i);
+      this.base = null;
+      this.mediumVersion++;
+    }
+
+    /**
+     * Update coefficients of cell i (its p) and of the faces to its right
+     * and below (its vx, vy) from the media arrays.
+     */
+    coeffs(i) {
+      const { W, H, wall, opaque, absorb, pdamp, c2, sx, sxF, sy, syF, inPml } = this;
+      const x = i % W, y = (i - x) / W;
+      // Semi-implicit damping; p-only damping (which can be strong) is
+      // integrated exactly instead, so its factor never changes sign.
       const damped = (s) => [(1 - s / 2) / (1 + s / 2), 1 / (1 + s / 2)];
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x;
-          const so = wall[i] ? 0 : opaque[i];
-          const k = c2[i];
-          // Unsplit p (open water, opaque, refractive)
-          let [a, b] = damped(so);
-          this.pa[i] = a; this.pb[i] = k * b;
-          // Split p inside the PML
-          if (inPml[i]) {
-            [a, b] = damped(sx[x] + so); this.pxa[i] = a; this.pxb[i] = k * b;
-            [a, b] = damped(sy[y] + so); this.pya[i] = a; this.pyb[i] = k * b;
-          }
-          // Velocities: PML along their own axis plus the opaque ramp averaged onto the face
-          const sox = x < W - 1 ? (opaque[i] + opaque[i + 1]) / 2 : opaque[i];
-          const soy = y < H - 1 ? (opaque[i] + opaque[i + W]) / 2 : opaque[i];
-          [a, b] = damped(sxF[x] + sox); this.vxa[i] = a; this.vxb[i] = b;
-          [a, b] = damped(syF[y] + soy); this.vya[i] = a; this.vyb[i] = b;
-        }
+      const exact = (s) => { const e = Math.exp(-s); return [e, s > 1e-9 ? (1 - e) / s : 1]; };
+      const so = wall[i] ? 0 : opaque[i] + absorb[i];
+      const pd = wall[i] ? 0 : pdamp[i];
+      const pdamped = (s) => (pd > 0 ? exact(s + pd) : damped(s));
+      const k = c2[i];
+      // Unsplit p (open water, opaque, refractive, partial)
+      let [a, b] = pdamped(so);
+      this.pa[i] = a; this.pb[i] = k * b;
+      // Split p inside the PML
+      if (inPml[i]) {
+        [a, b] = pdamped(sx[x] + so); this.pxa[i] = a; this.pxb[i] = k * b;
+        [a, b] = pdamped(sy[y] + so); this.pya[i] = a; this.pyb[i] = k * b;
       }
+      // Velocities: PML along their own axis plus the absorbers averaged onto the face
+      const oi = opaque[i] + absorb[i];
+      const sox = x < W - 1 ? (oi + opaque[i + 1] + absorb[i + 1]) / 2 : oi;
+      const soy = y < H - 1 ? (oi + opaque[i + W] + absorb[i + W]) / 2 : oi;
+      [a, b] = damped(sxF[x] + sox); this.vxa[i] = a; this.vxb[i] = b;
+      [a, b] = damped(syF[y] + soy); this.vya[i] = a; this.vyb[i] = b;
+    }
+
+    /**
+     * Stamp moving obstacles on top of the static media. `st` is
+     * { cells, mat, c2, absorb, pdamp } (parallel arrays) for every moving
+     * obstacle at its current position; the cells stamped last time get
+     * their static values back. Only changed cells are recomputed.
+     */
+    applyDynamic(st) {
+      const { W, wall, mat, c2, opaque, absorb, pdamp, dynMark } = this;
+      const n = st ? st.cells.length : 0;
+      if (!n && !this.dynCells.length) return;
+      if (!this.base) {
+        this.base = { wall: wall.slice(), mat: mat.slice(), c2: c2.slice(), opaque: opaque.slice(), absorb: absorb.slice(), pdamp: pdamp.slice() };
+      }
+      const B = this.base;
+      const dirty = [];
+      const touch = (i) => { if (!dynMark[i]) { dynMark[i] = 1; dirty.push(i); } };
+      for (const i of this.dynCells) {
+        wall[i] = B.wall[i]; mat[i] = B.mat[i]; c2[i] = B.c2[i]; opaque[i] = B.opaque[i]; absorb[i] = B.absorb[i]; pdamp[i] = B.pdamp[i];
+        touch(i);
+      }
+      const now = new Array(n);
+      for (let k = 0; k < n; k++) {
+        const i = st.cells[k];
+        now[k] = i;
+        mat[i] = st.mat[k];
+        wall[i] = st.mat[k] === 1 ? 1 : 0;
+        c2[i] = st.c2[k];
+        opaque[i] = 0;
+        absorb[i] = st.absorb[k];
+        pdamp[i] = st.pdamp[k];
+        if (wall[i]) { this.p[i] = 0; this.px[i] = 0; this.py[i] = 0; }
+        touch(i);
+      }
+      for (const i of dirty) {
+        dynMark[i] = 0;
+        this.coeffs(i);
+        if (i % W > 0) this.coeffs(i - 1); // the face to the left depends on this cell
+        if (i >= W) this.coeffs(i - W);    // and the face above
+      }
+      this.dynCells = now;
       this.mediumVersion++;
     }
 

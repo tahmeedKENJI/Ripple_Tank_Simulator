@@ -58,7 +58,7 @@ the custom pickers, rebuilds the inspector and resizes the views.
 | `nLabel` | "n = …" label on refractive obstacles. |
 | `path` | Colour of a Doppler Zone path that carries nothing. |
 | `font` | Canvas label font (Schibsted Grotesk in every theme). |
-| `materials.{reflective, opaque, refractive}` | `{ fill, stroke, shell }` per material (`shell` is the stroke of parabolas and the headlight reflector). |
+| `materials.{reflective, opaque, refractive, partial}` | `{ fill, stroke, shell }` per material (`shell` is the stroke of parabolas, open freehand obstacles and the headlight reflector). `partial` is added to every theme (built-in and Custom) by `addPartial(t)`: the reflective colours made see-through (`withAlpha`, 30% fill, 60% shell), and `swatch.partial` = `swatch.reflective`. |
 
 ### `scope` keys
 
@@ -99,6 +99,13 @@ From `{ bg, panel, text, accent }`:
 panel, shown under the pickers. The theme's `css` map holds every CSS custom
 property; `applyTheme('custom')` sets them inline on `<body>`, and switching to
 any other theme removes them again.
+
+## Helpers
+
+- `withAlpha(c, a)`: a `#rrggbb` or `rgb(a)(…)` colour with alpha `a`.
+- `addPartial(t)`: adds the partly reflective material's colours to a theme
+  if it has none (run over every built-in theme, and at the end of
+  `buildCustom`).
 
 ## Adding a theme
 
