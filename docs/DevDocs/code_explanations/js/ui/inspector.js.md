@@ -35,6 +35,10 @@ and **Delete all**); with none, a hint. For one object:
 
 1. Header: colour swatch, editable name (`data-key="name"`), type label.
 2. One row per schema field:
+   - checkbox fields (`check: true`) → `<label class="row check">` with an
+     `<input type="checkbox" data-check>`, checked unless the value is
+     `false`. They use `data-check`, not `data-key`, so the value loops in
+     the binding and in `refresh()` leave them alone;
    - option fields → `<select data-key>`;
    - numeric fields → `<input type="range" data-key>` plus
      `<input type="number" data-num>`, both with the field's min, max and step.
@@ -52,7 +56,10 @@ and **Delete all**); with none, a hint. For one object:
    - **Number boxes** apply valid in-range values as you type; on `change`
      (Enter or blur) they clamp to the range, round integer-step fields, apply
      and reformat. Typed angles are applied exactly (no snapping).
-   - Every change calls `app.objectChanged(o)` then `refresh()`.
+   - **Checkboxes** set the value on `change` and call `refresh()` only:
+     they are display settings (the far-field label), so they skip
+     `objectChanged`, which would restart the far-field average.
+   - Every other change calls `app.objectChanged(o)` then `refresh()`.
 
 ### `tonesHtml(o)` / `bindTones(o)`
 
@@ -67,7 +74,7 @@ on change. With the Chirp waveform the note says that extra tones are silent.
 
 Pushes the current object's values into the existing form without rebuilding
 it, skipping whichever input has focus (so typing is never overwritten).
-Updates `showIf` visibility, the position line, the path info line
+Updates checkboxes and `showIf` visibility, the position line, the path info line
 (`RT.paths.info`), the wavelength line and the resolution warning. The app calls it during drags, key
 rotations, and every frame while a path is selected.
 

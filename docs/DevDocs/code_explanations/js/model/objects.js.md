@@ -295,7 +295,13 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 ```js
 { key, label, unit?, min, max, step, showIf? }   // numeric: slider + number box
 { key, label, options: [[value, label], ...], showIf? }   // select
+{ key, label, check: true, showIf? }   // checkbox (a boolean)
 ```
+
+Every source ends with **Far-field label** (`farLabel`, default `true` in
+`SOURCE_DEFAULTS`), a checkbox shown while `RT.app` is in the Far-field
+workspace or shows a beam pattern (`app.beamWanted`). The renderer reads it
+in `farFieldInfo()`.
 
 For paths, **Carries** comes first; with a source the source fields follow;
 then, while it carries something, **Velocity**, **Speed** (0 to `RT.paths.VMAX`, twice the wave speed),

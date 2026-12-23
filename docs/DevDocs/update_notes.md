@@ -9,9 +9,25 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Far-field label checkbox on sources (`development_claude`)
+
+Commit "Far-field label checkbox in source properties".
+
+- Every source has a **Far-field label** checkbox (shown in the Far-field
+  workspace or while a beam pattern is shown) that hides the writing on its
+  far-field circle. It is saved with the scene and in presets.
+- The Properties panel supports checkbox settings.
+- Docs: user manual, `inspector.js`, `objects.js`, `render2d.js` and
+  `app.js` explanations, design process.
+- Verified: new regression tests (on/off, selected and not, saved across a
+  reload, the beam average not restarted, the row shown only with the
+  far-field marks) and a unit test for checkbox fields; unit, regression and
+  browser suites (96 tests) and the Properties and fuzzing stress tests pass;
+  the contrast audit covers the new row in every theme.
+
 ### 2026-12-23: Beam-pattern contour follows tank resizing (`development_claude`)
 
-Commit "Beam-pattern contour follows the tank while it is resized; its label
+Commit `7ff0959` "Beam-pattern contour follows the tank while it is resized; its label
 only in the Far-field workspace".
 
 - The dotted "beam pattern measured on this line" rectangle now follows the

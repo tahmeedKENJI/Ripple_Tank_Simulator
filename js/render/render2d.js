@@ -717,7 +717,14 @@
       const sel = app.selected && (app.selected.kind === 'source' || (app.selected.type === 'path' && app.selected.carries === 'source')) ? app.selected : null;
       const f = app.beamFreq();
       const info = RT.farFieldStart(sel ? [sel] : app.objects, f, { W: this.W, H: this.H }, !sel);
-      if (info) { info.scope = sel ? 'source' : 'scene'; info.freq = f; }
+      if (info) {
+        info.scope = sel ? 'source' : 'scene';
+        info.freq = f;
+        // Label: the selected source's setting; for the scene, shown unless
+        // every source has its label turned off.
+        const srcs = sel ? [sel] : app.objects.filter((o) => o.kind === 'source');
+        info.label = srcs.some((o) => o.farLabel !== false);
+      }
       return info;
     }
 
@@ -745,6 +752,7 @@
       const who = info.scope === 'source' ? 'this source' : 'the scene';
       const rule = info.rule === 'aperture' ? `2D²/λ, D = ${info.D.toFixed(0)} mm` : '2λ, point-like';
       const text = `far field of ${who} beyond ${R.toFixed(0)} mm (${rule})` + (fits ? '' : ', outside the tank');
+      if (!info.label) return; // the source's "Far-field label" box is off
       const lx = cx + Math.min(R * this.scale, this.cssW) * Math.SQRT1_2, ly = cy - Math.min(R * this.scale, this.cssH) * Math.SQRT1_2;
       this.lateLabels.push([text, fits ? lx + 6 : cx + 14, fits ? ly - 4 : cy + 22, T.accent]);
     }

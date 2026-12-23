@@ -76,3 +76,15 @@ test('hit testing and handles exist for every type', () => {
     assert.ok(Number.isFinite(O.boundRadius(o)), t);
   }
 });
+
+test('checkbox fields default to a boolean and survive restore', () => {
+  O.setTank(400, 250);
+  for (const t of Object.keys(RT.TYPES)) {
+    const o = O.create(t, 200, 120, t === 'path' ? { carries: 'source' } : {});
+    for (const f of O.schema(o).filter((x) => x.check)) {
+      assert.equal(typeof o[f.key], 'boolean', `${t}.${f.key}`);
+      const back = O.restore(JSON.parse(JSON.stringify({ ...o, [f.key]: false })));
+      assert.equal(back[f.key], false, `${t}.${f.key} after restore`);
+    }
+  }
+});

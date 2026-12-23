@@ -29,7 +29,7 @@
   // freq / amp / phase are the main tone; `tones` holds any extra tones
   // ({ freq, amp, phase }) for frequency-division multiplexing (FDM).
   // A chirp sweeps the main tone from freq to chirpTo over chirpLen seconds.
-  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [], chirpTo: 30, chirpLen: 0.5 };
+  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [], chirpTo: 30, chirpLen: 0.5, farLabel: true };
   const MAX_TONES = 8; // extra tones per source
   const CURVE_DEFAULTS = () => ({ shape: 'line', pts: [[0, 0], [0, 100]], r: 40, anchors: [], closed: false, pivotAt: 'start' });
   // What a path carrying an obstacle carries: its shape and sizes.
@@ -982,6 +982,9 @@
     if (o.type !== 'point' && o.type !== 'receiver' && o.type !== 'circle') {
       f.push({ key: 'angleDeg', label: 'Rotation', unit: '°', min: -180, max: 180, step: 1 });
     }
+    // Checkbox (check: true), last: the far-field circle's label for a source.
+    // Offered wherever the far-field marks are drawn.
+    if (o.kind === 'source') f.push({ key: 'farLabel', label: 'Far-field label', check: true, showIf: () => !!(RT.app && (RT.app.ws === 'farfield' || RT.app.beamWanted)) });
     return f;
   }
 

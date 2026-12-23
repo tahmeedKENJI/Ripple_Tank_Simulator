@@ -133,11 +133,14 @@ inside the view (shifted left or down if they would run off an edge).
   the beam frequency (`app.beamFreq()`). With a source (or a path carrying
   one) selected, for that source alone (`scope: 'source'`); otherwise for the
   whole scene, obstacles included (`scope: 'scene'`). Null without sources.
+  `label` is false when the selected source's `farLabel` is off or, for the
+  scene, when every source's is.
 - `drawFarFieldDistance()`: a dashed accent circle of radius `R` around the
   aperture's centre, a small × at the centre, and a label: "far field of this
   source / the scene beyond … mm (2D²/λ, D = … mm)", or "(2λ, point-like)"
   for small sources, plus ", outside the tank" when the circle reaches past
-  no tank corner.
+  no tank corner. The label is skipped when `info.label` is false; the
+  circle and × stay.
 - `farFieldContourRect()`: the contour's screen rectangle, for the tank's
   size or, while a tank edge is being dragged, the preview size
   (`app.tankDrag`).

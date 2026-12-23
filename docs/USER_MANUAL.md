@@ -364,6 +364,7 @@ Every source has these settings:
 | Sweep time | 0.05–5 s | Chirp only: how long one sweep takes. |
 | Repeat every | 0.1–6 s | Pulse and chirp: time from the start of one pulse or sweep to the next (a chirp never repeats faster than its sweep time). |
 | Rotation | −180° to 180° | Direction (not for point sources). |
+| Far-field label | on / off | Shown in the Far-field workspace, or while a beam pattern is shown. Off hides the writing on this source's far-field circle; the circle stays ([section 16](#where-the-far-field-starts)). On by default. Changing it does not restart the beam pattern's average. |
 | Tones (FDM) | up to 8 extra | See [section 8](#8-multiple-frequencies-fdm). |
 
 Waveforms:
@@ -935,6 +936,12 @@ a wave, so the circle is drawn at 2 λ instead and the label says
 "point-like". The label also says when the circle is bigger than the tank
 ("outside the tank"). The beam pattern viewport still works then: it does
 not need the far field to fit.
+
+Each source's **Far-field label** checkbox (in the Properties panel) turns
+the circle's writing off for that source. With nothing selected, the scene's
+circle is labelled unless every source has its label turned off. The circle
+itself always shows, and the "beam pattern measured on this line" label
+belongs to the workspace, not to a source.
 
 ### Far-field presets
 

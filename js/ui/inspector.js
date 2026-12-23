@@ -79,7 +79,10 @@
       for (const f of this.fields) {
         const v = getVal(o, f.key);
         const hidden = f.showIf && !f.showIf(o) ? ' hidden' : '';
-        if (f.options) {
+        if (f.check) {
+          // A yes/no setting; data-check (not data-key) keeps it out of the value loops.
+          html += `<label class="row check${hidden}" data-row="${f.key}"><input type="checkbox" data-check="${f.key}"${o[f.key] !== false ? ' checked' : ''}><span>${f.label}</span></label>`;
+        } else if (f.options) {
           html += `<label class="row${hidden}" data-row="${f.key}"><span>${f.label}</span><select data-key="${f.key}">` +
             f.options.map(([val, lab]) => `<option value="${val}"${val === v ? ' selected' : ''}>${esc(lab)}</option>`).join('') +
             '</select></label>';
@@ -115,6 +118,10 @@
           if (key === 'name' || key === 'material') this.buildList();
           if (input.tagName === 'SELECT') this.build(); // option changes can show/hide rows
         });
+      });
+      el.querySelectorAll('[data-check]').forEach((box) => {
+        // Display-only settings: no objectChanged, so the far-field average is not restarted.
+        box.addEventListener('change', () => { o[box.dataset.check] = box.checked; this.refresh(); });
       });
       // Number boxes: apply valid values as you type, clamp on Enter / blur.
       el.querySelectorAll('[data-num]').forEach((box) => {
@@ -221,6 +228,8 @@
         if (input && document.activeElement !== input) input.value = v;
         const box = el.querySelector(`[data-num="${f.key}"]`);
         if (box && document.activeElement !== box) box.value = fmt(v, f.step);
+        const chk = el.querySelector(`[data-check="${f.key}"]`);
+        if (chk) chk.checked = o[f.key] !== false;
         const row = el.querySelector(`[data-row="${f.key}"]`);
         if (row && f.showIf) row.classList.toggle('hidden', !f.showIf(o));
       }

@@ -461,6 +461,7 @@ h3 { margin: 18px 0 6px; font-size: var(--fs); font-weight: 700; color: var(--te
 .row.num { grid-template-columns: 76px 1fr 56px 38px; }
 .row.num span:first-child, .row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row input[type='range'] { width: 100%; }
+.row.check { display: flex; gap: 8px; cursor: pointer; color: var(--text); }
 .pos { margin: 8px 0; }
 .btn-row { display: flex; gap: 6px; margin: 8px 0; }
 .btn-row button { flex: 1; }

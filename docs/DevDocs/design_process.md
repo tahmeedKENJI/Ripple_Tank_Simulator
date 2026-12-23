@@ -648,3 +648,17 @@ passes nothing (it still absorbs).
   workspace, at the owner's request; in other workspaces a beam pattern view
   still shows the bare line.
 
+### A per-source switch for the far-field label
+
+- **Request**: a checkbox in the source's properties to turn off the
+  far-field writing that follows the source.
+- **Decision**: a **Far-field label** checkbox (`farLabel`), last in every
+  source's settings, shown where the far-field marks are drawn. It hides the
+  circle's label only, since that was what was asked; the circle stays. For
+  the whole scene (nothing selected) the label shows unless every source has
+  it off, so with a single source the box behaves the same either way. The
+  workspace's contour label is not a source's and is not affected.
+- **Implementation**: the schema gained a checkbox field type (`check:
+  true`). Checkboxes skip `objectChanged`: a display setting must not
+  restart the far-field average (a regression test checks this).
+

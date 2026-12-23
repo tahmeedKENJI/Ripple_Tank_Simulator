@@ -738,6 +738,7 @@
       this.viewports.push(vp);
       this.farfield.reset();
       this.resize();
+      this.inspector.refresh(); // far-field rows show while a beam pattern does
     }
 
     removeViewport(vp) {
@@ -745,6 +746,7 @@
       vp.el.remove();
       if (this.r2d === vp.view) this.r2d = this.mainR2d;
       this.resize();
+      this.inspector.refresh();
     }
 
     setTool(t) {
@@ -1060,7 +1062,7 @@
             { label: 'Beam pattern (far field)', action: () => this.addViewport('beam') },
           ] },
           { label: 'Close extra viewports', disabled: !this.viewports.length, action: () => { for (const v of [...this.viewports]) this.removeViewport(v); } },
-          { label: 'Beam pattern on the tank', checked: this.beam.overlay, action: () => { this.beam.overlay = !this.beam.overlay; this.farfield.reset(); } },
+          { label: 'Beam pattern on the tank', checked: this.beam.overlay, action: () => { this.beam.overlay = !this.beam.overlay; this.farfield.reset(); this.inspector.refresh(); } },
           { sep: true },
           { label: 'Gridlines', checked: this.grid.show, action: () => this.toggleGrid('show') },
           { label: 'Tools panel', key: '[', checked: !$('#tools').classList.contains('collapsed'), action: () => this.togglePanel('tools') },
