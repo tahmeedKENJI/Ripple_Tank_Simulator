@@ -25,3 +25,26 @@ test('every material together at 100 Hz and c = 1000 mm/s for 3 s: finite', () =
     allFinite(sim.p, 'p');
   } finally { RT.setWaveSpeed(K.C_DEFAULT); }
 }, { timeout: 300000 });
+
+test('manual pulse in the solver: still water until triggered, then one pulse arriving at distance / c', () => {
+  const { RT: R } = require('../lib/load');
+  const src = C('point', 60, 100, { wave: 'pulse', pulseMode: 'manual', freq: 15 });
+  const probe = [260, 100], tTrig = 0.5;
+  let firstLoud = null, before = 0, peak = 0;
+  run(400, 200, [src], [], 2.2, {
+    each: (sim) => {
+      const v = Math.abs(sim.sample(...probe));
+      if (sim.time < tTrig) before = Math.max(before, Math.abs(sim.p.reduce((m, x) => Math.max(m, Math.abs(x)), 0)));
+      if (Math.abs(sim.time - tTrig) < K.DT / 2) R.objects.trigger(src, sim.time);
+      peak = Math.max(peak, v);
+      if (firstLoud === null && v > 0.05 * 0.1) firstLoud = sim.time;
+    },
+  });
+  R.objects.clearTriggers(src);
+  assert.equal(before, 0, 'water moved before the trigger');
+  assert.ok(peak > 0.005, `no pulse at the probe (peak ${peak})`);
+  // Arrival of the burst's front: trigger + distance / c, within one burst length (3 / f).
+  const expected = tTrig + 200 / K.C_CELLS;
+  note(`front at ${firstLoud.toFixed(3)} s, expected after ${expected.toFixed(3)} s`);
+  assert.ok(firstLoud > expected - 0.02 && firstLoud < expected + 3 / 15, `front at ${firstLoud}`);
+}, { timeout: 120000 });

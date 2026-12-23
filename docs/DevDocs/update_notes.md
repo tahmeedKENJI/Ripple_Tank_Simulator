@@ -9,9 +9,30 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Manual pulses (`development_claude`)
+
+Commit "Manual pulses: a Pulses setting and a Send pulse button".
+
+- Pulse sources have a **Pulses** setting: Automatic (repeat) or Manual
+  (trigger). In manual mode a **Send pulse** button in the Properties panel
+  sends one pulse per click; nothing is sent otherwise. Works for every
+  source type, including arrays, curve arrays and sources on Doppler paths.
+- The waveform "Repeating pulse" is now called "Pulse".
+- The Properties panel supports action buttons.
+- Docs: user manual, `objects.js`, `inspector.js` and `app.js`
+  explanations, design process.
+- Verified: the whole suite, 133 tests, passes. New tests: the manual drive
+  is exactly 0 until a trigger, matches the automatic burst sample for
+  sample and does not repeat; in the solver the water stays still until the
+  trigger and the pulse arrives on time (front 1.208 s for a trigger at
+  0.5 s and 200 mm); in the page, Pulses › Manual hides Repeat and shows
+  Send pulse, each click sends one pulse, arrays and curve arrays fire,
+  a pulse sent while paused waits for Play, and the setting survives a
+  reload while pending pulses do not.
+
 ### 2026-12-23: Far-field label checkbox on sources (`development_claude`)
 
-Commit "Far-field label checkbox in source properties".
+Commit `f98f473` "Far-field label checkbox in source properties".
 
 - Every source has a **Far-field label** checkbox (shown in the Far-field
   workspace or while a beam pattern is shown) that hides the writing on its

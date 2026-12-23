@@ -662,3 +662,25 @@ passes nothing (it still absorbs).
   true`). Checkboxes skip `objectChanged`: a display setting must not
   restart the far-field average (a regression test checks this).
 
+### Manual pulses
+
+- **Request**: for pulses, a toggle between automatic and manual; in manual
+  mode a trigger button sends a single pulse.
+- **Decision**: a **Pulses** setting (Automatic (repeat) / Manual (trigger))
+  under the pulse waveform. In manual mode *Repeat every* is replaced by a
+  **Send pulse** button. Each click records the sim time; the source sends
+  the same burst an automatic pulse would, starting then. Trigger times are
+  kept outside the object (a `WeakMap`), so they are never saved or copied,
+  and Reset waves clears them (sim time restarts at 0). Pressing Send pulse
+  while paused queues the pulse at the current time, so stepping frame by
+  frame still works. The waveform's name changed from "Repeating pulse" to
+  "Pulse", since it no longer always repeats.
+- **Evidence**: the drive is exactly 0 until a trigger and after the burst,
+  and equals the automatic burst sample for sample (within 1e-9). In the
+  solver the water stays exactly still until the trigger, and the front
+  reaches a probe 200 mm away at 1.208 s for a trigger at 0.5 s (travel
+  time 0.667 s, plus the burst's rise). Arrays and curve arrays fire with
+  their steering delays.
+- **Not done**: a keyboard shortcut to fire every manual source at once, and
+  manual chirps. Both are easy follow-ups if wanted.
+

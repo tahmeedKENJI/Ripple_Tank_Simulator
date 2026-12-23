@@ -32,3 +32,33 @@ test('chirp sweeps linearly from f0 to f1 over its length', () => {
   // Silent between sweeps.
   for (let t = 2.05; t < 5.9; t += 0.05) assert.equal(RT.signal(src, t), 0);
 });
+
+test('manual pulses: silent until triggered, one burst per trigger, then silent again', () => {
+  const src = RT.objects.create('point', 0, 0, { wave: 'pulse', pulseMode: 'manual', freq: 15, repeat: 0.5 });
+  const energy = (t0, t1) => { let e = 0; for (let t = t0; t < t1; t += 1e-3) e += RT.signal(src, t) ** 2; return e; };
+  assert.equal(energy(0, 3), 0, 'sound before any trigger');
+  RT.objects.trigger(src, 1.0);
+  assert.equal(energy(0, 1.0), 0, 'sound before the trigger');
+  const burst = energy(1.0, 1.4);
+  assert.ok(burst > 1, 'no burst after the trigger');
+  assert.ok(energy(1.4, 5) < 1e-6 * burst, 'it repeated');
+  // Same burst as an automatic pulse from the same start.
+  const auto = RT.objects.create('point', 0, 0, { wave: 'pulse', freq: 15, repeat: 6 });
+  let diff = 0;
+  for (let t = 0; t < 0.4; t += 1e-3) diff = Math.max(diff, Math.abs(RT.signal(src, 1.0 + t) - RT.signal(auto, t)));
+  near(diff, 0, 1e-9, 'manual burst differs from the automatic one');
+  RT.objects.trigger(src, 2.0);
+  near(energy(2.0, 2.4), burst, 1e-6 * burst, 'second trigger');
+  RT.objects.clearTriggers(src);
+  assert.equal(energy(0, 5), 0, 'cleared triggers still sound');
+});
+
+test('manual pulse settings: Repeat hidden and Send pulse shown only in manual mode', () => {
+  const o = RT.objects.create('point', 0, 0, { wave: 'pulse' });
+  const shown = (key) => { const f = RT.objects.schema(o).find((x) => x.key === key); return !!f && (!f.showIf || f.showIf(o)); };
+  assert.deepEqual([shown('pulseMode'), shown('repeat'), shown('sendPulse')], [true, true, false]);
+  o.pulseMode = 'manual';
+  assert.deepEqual([shown('pulseMode'), shown('repeat'), shown('sendPulse')], [true, false, true]);
+  o.wave = 'sine';
+  assert.deepEqual([shown('pulseMode'), shown('sendPulse')], [false, false]);
+});

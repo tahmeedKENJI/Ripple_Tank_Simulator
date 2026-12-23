@@ -237,9 +237,14 @@
       this.inspector.buildList();
     }
 
+    /** Properties › Send pulse: one manual pulse from `o`, starting now (or when playback resumes). */
+    sendPulse(o) {
+      O.trigger(o, this.sim.time);
+    }
+
     resetWaves() {
       this.sim.clearField();
-      for (const o of this.objects) if (o.kind === 'source') o.start = 0;
+      for (const o of this.objects) if (o.kind === 'source') { o.start = 0; O.clearTriggers(o); }
       RT.paths.resetAll(this.objects);
       RT.paths.stampObstacles(this.objects, this.sim); // moving obstacles back at their start
       this.recorder.clear();

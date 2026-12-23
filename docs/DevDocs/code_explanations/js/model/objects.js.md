@@ -30,7 +30,7 @@ delegate to `RT.paths` for them.
 | `RT.chirp(src, ts)` | A chirp's drive, `ts` seconds after the source was switched on. |
 | `RT.tonesOf(src)` | A source's tones, main tone first. |
 | `RT.MAX_TONES` | 8 extra tones per source. |
-| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, syncPathKind, blob, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, obstacleCells, sheetSigma, isThin, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY, isCurve, isRxArray, insidePoly, strokeSegments` |
+| `RT.objects` | `create, clone, restore, resetCounters, exportCounters, importCounters, syncPathKind, blob, toLocal, toWorld, lensGeom, parabolaDepth, insideLocal, boundRadius, rasterize, obstacleCells, sheetSigma, isThin, trigger, clearTriggers, triggerTimes, buildElements, handles, hit, schema, setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY, isCurve, isRxArray, insidePoly, strokeSegments` |
 
 ## Records
 
@@ -73,7 +73,8 @@ delegate to `RT.paths` for them.
 
 Every source also has `SOURCE_DEFAULTS`: `freq` 15, `amp` 1, `phase` 0
 (degrees), `wave` `'sine'` / `'pulse'` / `'chirp'`, `repeat` 1 (s), `tones` []
-(each `{ freq, amp, phase }`), `chirpTo` 30 (Hz), `chirpLen` 0.5 (s).
+(each `{ freq, amp, phase }`), `chirpTo` 30 (Hz), `chirpLen` 0.5 (s),
+`farLabel` true, `pulseMode` `'auto'` / `'manual'`.
 Obstacles get `material` `'reflective'`, `n` 1.5 and `reflect` 50.
 
 `isCurve(o)` is true for `path`, `curvesrc` and `curverx`; `isRxArray(o)` for
@@ -120,7 +121,14 @@ Obstacles get `material` `'reflective'`, `n` 1.5 and `reflect` 50.
   follows `f0 + (f1 − f0)·t/T` to within 0.05 Hz.
 - **pulse**: time within the period `tp = (t − start) mod repeat`; each tone
   contributes `amp · exp(−z²) · sin(2πf(tp − tc) + phase)` with
-  `tc = 1.5 / fmin` and `z = (tp − tc)·f / 0.55`;
+  `tc = 1.5 / fmin` and `z = (tp − tc)·f / 0.55` (`burst()`);
+- **manual pulse** (`pulseMode: 'manual'`): silent except for one `burst()`
+  per trigger time `t0`, with `tp = t − t0` for `0 ≤ tp < 4 tc`. Trigger
+  times live in a private `WeakMap`, not on the object, so they are never
+  saved: `objects.trigger(src, t)` adds one (dropping any more than 30 s
+  old), `objects.clearTriggers(src)` forgets them, `objects.triggerTimes(src)`
+  lists them. Delayed array elements call `signal` with `t − delay`, which
+  can be earlier than a trigger; those calls return 0 until it is reached;
 - **continuous**: each tone contributes `amp · sin(2πf·t + phase)` using
   absolute time (so equal-frequency sources stay coherent), all multiplied by
   a smoothstep ramp `r²(3 − 2r)` with `r = min(1, (t − start)·fmin / 2)`;
@@ -296,7 +304,12 @@ Returns field descriptors for [inspector.js](../ui/inspector.js.md):
 { key, label, unit?, min, max, step, showIf? }   // numeric: slider + number box
 { key, label, options: [[value, label], ...], showIf? }   // select
 { key, label, check: true, showIf? }   // checkbox (a boolean)
+{ key, label, action: true, showIf? }  // button: calls app[key](o), no stored value
 ```
+
+Sources have **Pulses** (`pulseMode`: `'auto'` or `'manual'`, pulse
+waveform only). In manual mode **Repeat every** is hidden and the **Send
+pulse** action (`sendPulse`) is shown.
 
 Every source ends with **Far-field label** (`farLabel`, default `true` in
 `SOURCE_DEFAULTS`), a checkbox shown while `RT.app` is in the Far-field

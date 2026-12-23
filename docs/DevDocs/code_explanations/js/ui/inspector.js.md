@@ -35,6 +35,8 @@ and **Delete all**); with none, a hint. For one object:
 
 1. Header: colour swatch, editable name (`data-key="name"`), type label.
 2. One row per schema field:
+   - action fields (`action: true`) → a full-width `<button data-action>`
+     that calls `app[key](o)` (Send pulse → `app.sendPulse(o)`);
    - checkbox fields (`check: true`) → `<label class="row check">` with an
      `<input type="checkbox" data-check>`, checked unless the value is
      `false`. They use `data-check`, not `data-key`, so the value loops in

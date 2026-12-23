@@ -29,7 +29,7 @@
   // freq / amp / phase are the main tone; `tones` holds any extra tones
   // ({ freq, amp, phase }) for frequency-division multiplexing (FDM).
   // A chirp sweeps the main tone from freq to chirpTo over chirpLen seconds.
-  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [], chirpTo: 30, chirpLen: 0.5, farLabel: true };
+  const SOURCE_DEFAULTS = { freq: 15, amp: 1, phase: 0, wave: 'sine', repeat: 1, tones: [], chirpTo: 30, chirpLen: 0.5, farLabel: true, pulseMode: 'auto' };
   const MAX_TONES = 8; // extra tones per source
   const CURVE_DEFAULTS = () => ({ shape: 'line', pts: [[0, 0], [0, 100]], r: 40, anchors: [], closed: false, pivotAt: 'start' });
   // What a path carrying an obstacle carries: its shape and sizes.
@@ -241,6 +241,31 @@
    * or only tone `only` (0 = main) when given. Every tone shares one
    * envelope, so the per-tone parts add up to the whole.
    */
+  // Manual pulses: the sim times at which each source was triggered. Kept
+  // out of the object so they are never saved (the waves restart on load).
+  const triggers = new WeakMap();
+  /** Fire one manual pulse from `src` at sim time t. */
+  function trigger(src, t) {
+    const list = (triggers.get(src) || []).filter((x) => t - x < 30); // old ones are long silent
+    list.push(t);
+    triggers.set(src, list);
+  }
+  function clearTriggers(src) { triggers.delete(src); }
+  const triggerTimes = (src) => triggers.get(src) || [];
+
+  /** One Gaussian burst per tone at time tp into the pulse (tc: centre). */
+  function burst(list, tp, tc, only) {
+    let sum = 0;
+    for (let i = 0; i < list.length; i++) {
+      if (only >= 0 && i !== only) continue;
+      const { freq, amp, phase } = list[i];
+      if (!amp || !(freq > 0)) continue;
+      const z = ((tp - tc) * freq) / 0.55;
+      sum += amp * Math.exp(-z * z) * Math.sin(2 * Math.PI * freq * (tp - tc) + RT.rad(phase));
+    }
+    return sum;
+  }
+
   function signal(src, t, only = -1) {
     const ts = t - src.start;
     if (ts < 0) return 0;
@@ -252,16 +277,17 @@
     if (src.wave === 'chirp') return only > 0 ? 0 : chirp(src, ts);
     if (src.wave === 'pulse') {
       // A Gaussian burst per tone, all centred together; widths scale with 1/f.
-      const tp = ts % Math.max(src.repeat, 0.05);
       const tc = 1.5 / fmin;
-      for (let i = 0; i < list.length; i++) {
-        if (only >= 0 && i !== only) continue;
-        const { freq, amp, phase } = list[i];
-        if (!amp || !(freq > 0)) continue;
-        const z = ((tp - tc) * freq) / 0.55;
-        sum += amp * Math.exp(-z * z) * Math.sin(2 * Math.PI * freq * (tp - tc) + RT.rad(phase));
+      if (src.pulseMode === 'manual') {
+        // One burst per trigger, from the moment it was sent; silent otherwise.
+        // (t can be earlier than a trigger for delayed array elements.)
+        for (const t0 of triggerTimes(src)) {
+          const tp = t - t0;
+          if (tp >= 0 && tp < 4 * tc) sum += burst(list, tp, tc, only);
+        }
+        return sum;
       }
-      return sum;
+      return burst(list, ts % Math.max(src.repeat, 0.05), tc, only);
     }
     // Continuous: ramp in over two periods of the lowest tone. The carrier
     // uses absolute time so equal-frequency sources stay mutually coherent.
@@ -892,10 +918,13 @@
       f.push({ key: 'freq', label: 'Frequency', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5 });
       f.push({ key: 'amp', label: 'Amplitude', min: 0, max: 3, step: 0.05 });
       f.push({ key: 'phase', label: 'Phase', unit: '°', min: -180, max: 180, step: 5 });
-      f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Repeating pulse'], ['chirp', 'Chirp (sweep)']] });
+      f.push({ key: 'wave', label: 'Waveform', options: [['sine', 'Continuous sine'], ['pulse', 'Pulse'], ['chirp', 'Chirp (sweep)']] });
       f.push({ key: 'chirpTo', label: 'Sweep to', unit: 'Hz', min: 3, max: K.FREQ_MAX, step: 0.5, showIf: (o) => o.wave === 'chirp' });
       f.push({ key: 'chirpLen', label: 'Sweep time', unit: 's', min: 0.05, max: 5, step: 0.05, showIf: (o) => o.wave === 'chirp' });
-      f.push({ key: 'repeat', label: 'Repeat every', unit: 's', min: 0.1, max: 6, step: 0.05, showIf: (o) => o.wave === 'pulse' || o.wave === 'chirp' });
+      f.push({ key: 'pulseMode', label: 'Pulses', options: [['auto', 'Automatic (repeat)'], ['manual', 'Manual (trigger)']], showIf: (o) => o.wave === 'pulse' });
+      f.push({ key: 'repeat', label: 'Repeat every', unit: 's', min: 0.1, max: 6, step: 0.05, showIf: (o) => (o.wave === 'pulse' && o.pulseMode !== 'manual') || o.wave === 'chirp' });
+      // Action button (action: true): the app's sendPulse(o).
+      f.push({ key: 'sendPulse', label: 'Send pulse', action: true, showIf: (o) => o.wave === 'pulse' && o.pulseMode === 'manual' });
     }
     if (o.type === 'linesrc') {
       f.push({ key: 'emit', label: 'Emits', options: [['forward', 'One side (plane wave)'], ['both', 'Both sides']] });
@@ -1000,6 +1029,7 @@
     insideLocal, boundRadius, rasterize, buildElements, handles, hit, schema,
     setTank, spanLength, recolor, elementPositions, laserHalfHeight, LASER_BODY,
     exportCounters, importCounters, restore, syncPathKind, blob,
+    trigger, clearTriggers, triggerTimes,
     obstacleCells, sheetSigma, isThin,
   };
 })();

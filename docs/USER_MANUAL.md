@@ -359,10 +359,11 @@ Every source has these settings:
 | Frequency | 3–100 Hz | The main frequency (a chirp's start frequency). At the default wave speed (300 mm/s), 15 Hz gives a 20 mm wavelength. |
 | Amplitude | 0–3 | Drive strength. 0 silences the main tone. |
 | Phase | −180° to 180° | Phase offset of the main tone. Equal-frequency sources stay in step with each other, so phase sets their relative timing. |
-| Waveform | Continuous sine / Repeating pulse / Chirp (sweep) | See below. |
+| Waveform | Continuous sine / Pulse / Chirp (sweep) | See below. |
+| Pulses | Automatic (repeat) / Manual (trigger) | Pulse only. *Automatic*: a pulse every *Repeat every* seconds. *Manual*: no pulse until you click **Send pulse**. |
 | Sweep to | 3–100 Hz | Chirp only: the frequency at the end of the sweep. |
 | Sweep time | 0.05–5 s | Chirp only: how long one sweep takes. |
-| Repeat every | 0.1–6 s | Pulse and chirp: time from the start of one pulse or sweep to the next (a chirp never repeats faster than its sweep time). |
+| Repeat every | 0.1–6 s | Automatic pulses and chirps: time from the start of one pulse or sweep to the next (a chirp never repeats faster than its sweep time). |
 | Rotation | −180° to 180° | Direction (not for point sources). |
 | Far-field label | on / off | Shown in the Far-field workspace, or while a beam pattern is shown. Off hides the writing on this source's far-field circle; the circle stays ([section 16](#where-the-far-field-starts)). On by default. Changing it does not restart the beam pattern's average. |
 | Tones (FDM) | up to 8 extra | See [section 8](#8-multiple-frequencies-fdm). |
@@ -370,8 +371,16 @@ Every source has these settings:
 Waveforms:
 
 - **Continuous sine** ramps up smoothly over two periods, then runs steadily.
-- **Repeating pulse** sends a short burst (a few cycles under a smooth
-  envelope).
+- **Pulse** sends a short burst (a few cycles under a smooth envelope).
+  With *Pulses: Automatic* it repeats every *Repeat every* seconds. With
+  *Pulses: Manual* the source stays silent, and the **Send pulse** button
+  (in place of *Repeat every*) sends one burst each time you click it,
+  starting at once. Click again before a burst has finished and the two
+  overlap. If time is paused, the pulse leaves when you press Play. Reset
+  waves forgets pulses that were sent; the Manual setting itself is saved
+  with the scene. Every pulse source works this way, including arrays,
+  curve arrays and sources carried on Doppler paths: each element fires
+  with its own steering delay.
 - **Chirp (sweep)** sweeps the frequency steadily from *Frequency* to *Sweep
   to* over the *Sweep time*, with smooth fades at both ends, then stays quiet
   until the next sweep. A chirp uses only the main tone: extra tones are silent

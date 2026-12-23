@@ -196,6 +196,7 @@ presets).
 | `addViewport(type)` | Appends an extra viewport (`.view.extra`, at most two) with a title bar. `'2d'`: a new `RT.Render2D` with the current wave colours, bound with `bindCanvas`, and a Fit button. `'beam'`: an `RT.BeamView` with controls for Auto, the frequency and the scale, kept in step with the app every 0.5 s (`sync`). Resets the far-field average and resizes. |
 | `removeViewport(vp)` | Removes it (the pointer's view falls back to the main one if needed). |
 | `setTool(t)` | Cancels a draft if the tool changes, clears the cursor, highlights the tool's buttons, sets the cursor on every 2D view, shows the tool's hint (the curve shape's hint for curve arrays); the lens tool sets the material menu to Refractive. |
+| `sendPulse(o)` | Properties › Send pulse: `objects.trigger(o, sim.time)`. While paused the pulse waits for Play. `resetWaves()` clears every source's triggers. |
 | `addViewport` / `removeViewport` / beam overlay toggle | Each also calls `inspector.refresh()`, since the source's Far-field label row shows only while a beam pattern does (or in the Far-field workspace). |
 | `setCurveShape(shape)` | Sets `curveShape`, highlights both curve rows, refreshes the hint. Clicking a row's shape also calls `setTool` with the row's `data-for` tool. |
 | `setRunning(r)` | Updates state and the Play button's icon, tooltip and label. |

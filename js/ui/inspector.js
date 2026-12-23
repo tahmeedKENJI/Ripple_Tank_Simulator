@@ -79,7 +79,10 @@
       for (const f of this.fields) {
         const v = getVal(o, f.key);
         const hidden = f.showIf && !f.showIf(o) ? ' hidden' : '';
-        if (f.check) {
+        if (f.action) {
+          // A button that does something now (Send pulse); no stored value.
+          html += `<div class="row action${hidden}" data-row="${f.key}"><button data-action="${f.key}">${esc(f.label)}</button></div>`;
+        } else if (f.check) {
           // A yes/no setting; data-check (not data-key) keeps it out of the value loops.
           html += `<label class="row check${hidden}" data-row="${f.key}"><input type="checkbox" data-check="${f.key}"${o[f.key] !== false ? ' checked' : ''}><span>${f.label}</span></label>`;
         } else if (f.options) {
@@ -118,6 +121,9 @@
           if (key === 'name' || key === 'material') this.buildList();
           if (input.tagName === 'SELECT') this.build(); // option changes can show/hide rows
         });
+      });
+      el.querySelectorAll('[data-action]').forEach((b) => {
+        b.addEventListener('click', () => { if (typeof this.app[b.dataset.action] === 'function') this.app[b.dataset.action](o); });
       });
       el.querySelectorAll('[data-check]').forEach((box) => {
         // Display-only settings: no objectChanged, so the far-field average is not restarted.
