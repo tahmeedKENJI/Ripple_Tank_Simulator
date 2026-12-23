@@ -68,7 +68,7 @@
       this.sim = new RT.Simulation(K.W, K.H);
       this.ws = 'tank';
       this.spaces = {};
-      for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank' };
+      for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank', viewports: [] };
       this.objects = this.spaces.tank.objects; // the active workspace's objects
       this.selection = [];
       this.tool = 'select';
@@ -135,7 +135,6 @@
         this.loadPreset('double-slit');
       }
       this.setView(saved && ['2d', '3d', 'split'].includes(saved.view) ? saved.view : '2d');
-      if (saved && Array.isArray(saved.viewports)) for (const t of saved.viewports.slice(0, 2)) this.addViewport(t);
       if (saved && saved.running === false) this.setRunning(false);
       this.lastSaved = this.snapshot();
       this.saveTimer = 0;
@@ -311,8 +310,12 @@
     /** Make `ws` the active workspace (without storing the current one). */
     enterWorkspace(ws) {
       this.cancelDraft();
+      // Each workspace has its own extra viewports: close this one's panes
+      // (the list was stored by setWorkspace), then open the new one's.
+      this.closeViewports();
       this.ws = ws;
       const sp = this.spaces[ws];
+      for (const t of sp.viewports || []) this.addViewport(t);
       this.objects = sp.objects;
       this.selection = [];
       for (const v of this.views2d()) v.hover = null;
@@ -341,6 +344,7 @@
       const cur = this.spaces[this.ws];
       cur.objects = this.objects;
       cur.tank = [this.sim.W, this.sim.H];
+      cur.viewports = this.viewports.map((v) => v.type);
       this.enterWorkspace(ws);
       const sp = this.spaces[ws];
       if (!sp.visited) {
@@ -514,6 +518,7 @@
           tank: active ? [this.sim.W, this.sim.H] : sp.tank,
           objects: strip(active ? this.objects : sp.objects),
           visited: sp.visited,
+          viewports: active ? this.viewports.map((v) => v.type) : (sp.viewports || []),
         };
       }
       return JSON.stringify({
@@ -524,7 +529,7 @@
         speed: this.speed, gain: this.gain, edges: this.sim.edges, waveSpeed: this.waveSpeed,
         scopeSpan: this.scopeSpan, scopeRange: this.scopeRange, scopeFixed: this.scopeFixed,
         colors: this.colors, view: this.view, running: this.running, grid: this.grid,
-        viewports: this.viewports.map((v) => v.type), beam: this.beam, curveShape: this.curveShape,
+        beam: this.beam, curveShape: this.curveShape,
       });
     }
 
@@ -573,13 +578,20 @@
         if (s.v === 2 && s.spaces) raw = s.spaces;
         else if (Array.isArray(s.objects) && Array.isArray(s.tank)) raw = { tank: { tank: s.tank, objects: s.objects, visited: true } };
         else return false;
-        const build = (x, def, visited) => ({
+        // Viewports are per workspace (older saves had one list: give it to
+        // the workspace that was open). A beam pattern belongs to Far field.
+        const vps = (x, k) => {
+          const list = x && Array.isArray(x.viewports) ? x.viewports : (k === s.ws && Array.isArray(s.viewports) ? s.viewports : []);
+          return list.filter((t) => t === '2d' || (t === 'beam' && k === 'farfield')).slice(0, 2);
+        };
+        const build = (x, def, visited, k) => ({
           tank: x && Array.isArray(x.tank) ? [+x.tank[0] || def[0], +x.tank[1] || def[1]] : def.slice(),
           objects: x && Array.isArray(x.objects) ? x.objects.map((o) => O.restore(o)).filter(Boolean) : [],
           visited: x ? x.visited !== false : visited,
+          viewports: vps(x, k),
         });
         this.spaces = {};
-        for (const k of WS_ORDER) this.spaces[k] = build(raw[k], WORKSPACES[k].tank, k === 'tank');
+        for (const k of WS_ORDER) this.spaces[k] = build(raw[k], WORKSPACES[k].tank, k === 'tank', k);
         O.importCounters(s.names, WS_ORDER.flatMap((k) => this.spaces[k].objects));
         this.enterWorkspace(WORKSPACES[s.ws] ? s.ws : 'tank');
         this.showEdges();
@@ -587,7 +599,7 @@
         return true;
       } catch (e) {
         console.warn('Could not restore the saved tank', e);
-        for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank' };
+        for (const k of WS_ORDER) this.spaces[k] = { objects: [], tank: WORKSPACES[k].tank.slice(), visited: k === 'tank', viewports: [] };
         this.objects = this.spaces.tank.objects;
         return false;
       }
@@ -628,6 +640,8 @@
 
     /** Is anything showing the far-field pattern (a beam viewport or the overlay)? */
     get beamWanted() {
+      // Far-field features work only in the Far-field workspace.
+      if (this.ws !== 'farfield') return false;
       return this.beam.overlay || this.viewports.some((v) => v.type === 'beam');
     }
 
@@ -708,6 +722,7 @@
      */
     addViewport(type) {
       if (!['2d', 'beam'].includes(type) || this.viewports.length >= 2) return;
+      if (type === 'beam' && this.ws !== 'farfield') return; // a Far-field feature
       const el = document.createElement('div');
       el.className = 'view extra';
       el.innerHTML = `<div class="vp-head"><span class="vp-title">${type === '2d' ? '2D view' : 'Beam pattern'}</span>
@@ -744,6 +759,13 @@
       this.farfield.reset();
       this.resize();
       this.inspector.refresh(); // far-field rows show while a beam pattern does
+    }
+
+    /** Close every extra viewport of the active workspace (on a workspace switch). */
+    closeViewports() {
+      for (const vp of this.viewports || []) vp.el.remove();
+      this.viewports = [];
+      if (this.r2d !== this.mainR2d) this.r2d = this.mainR2d;
     }
 
     removeViewport(vp) {
@@ -1064,10 +1086,10 @@
           { sep: true },
           { label: 'Add viewport', disabled: this.viewports.length >= 2, sub: [
             { label: '2D view', action: () => this.addViewport('2d') },
-            { label: 'Beam pattern (far field)', action: () => this.addViewport('beam') },
+            { label: 'Beam pattern (far field)', disabled: this.ws !== 'farfield', title: this.ws === 'farfield' ? '' : 'Only in the Far-field workspace', action: () => this.addViewport('beam') },
           ] },
           { label: 'Close extra viewports', disabled: !this.viewports.length, action: () => { for (const v of [...this.viewports]) this.removeViewport(v); } },
-          { label: 'Beam pattern on the tank', checked: this.beam.overlay, action: () => { this.beam.overlay = !this.beam.overlay; this.farfield.reset(); this.inspector.refresh(); } },
+          { label: 'Beam pattern on the tank', checked: this.ws === 'farfield' && this.beam.overlay, disabled: this.ws !== 'farfield', title: this.ws === 'farfield' ? '' : 'Only in the Far-field workspace', action: () => { this.beam.overlay = !this.beam.overlay; this.farfield.reset(); this.inspector.refresh(); } },
           { sep: true },
           { label: 'Gridlines', checked: this.grid.show, action: () => this.toggleGrid('show') },
           { label: 'Tools panel', key: '[', checked: !$('#tools').classList.contains('collapsed'), action: () => this.togglePanel('tools') },

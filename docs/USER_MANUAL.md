@@ -159,8 +159,11 @@ the obstacle tools, or in **Create › Obstacles › Material**: Reflective,
 Opaque (absorbing), Refractive or Partly reflective. Picking the **Lens** tool
 sets it to Refractive.
 
-Every source, detector and obstacle works in every workspace; paths exist only
-in the Doppler workspace. There, plain <kbd>L</kbd> and <kbd>C</kbd> draw
+Every source, detector and obstacle works in every workspace. Each
+workspace's own features stay in it: paths (and moving objects) only in
+Doppler; the beam pattern viewport, the beam pattern on the tank, the
+far-field marks and the sources' *Far-field label* setting only in Far
+field. Elsewhere their menu items are greyed out. There, plain <kbd>L</kbd> and <kbd>C</kbd> draw
 paths, so the Line and Circle obstacles use <kbd>Shift</kbd>+<kbd>L</kbd> and
 <kbd>Shift</kbd>+<kbd>C</kbd>. Each tool's tooltip shows its key for the
 current workspace.
@@ -708,20 +711,22 @@ The 2D view and the 3D view side by side. Both stay live.
   do in the main 2D view works here too (placing, drawing, moving, handles),
   so you can keep a zoomed-in view of one detail next to the whole tank. Its
   **Fit** button fits the tank to it.
-- **Beam pattern**: the far-field beam pattern of the sources
-  ([section 16](#16-the-far-field-workspace)), as a polar plot.
+- **Beam pattern** (Far-field workspace only): the far-field beam pattern of
+  the sources ([section 16](#16-the-far-field-workspace)), as a polar plot.
 
 Each extra viewport has a title bar with its controls and a **×** to close it;
-**View › Close extra viewports** closes them all. Extra viewports are kept
-when you switch workspace and when you reload.
+**View › Close extra viewports** closes them all. Each workspace has its own
+extra viewports: switching workspace puts away this one's and brings back the
+other's (a 2D viewport comes back fitted to the tank). They are kept when you
+reload.
 
 ### Beam pattern on the tank
 
 **View › Beam pattern on the tank** draws the far-field pattern (in dB, out to
 −40 dB) as a curve around the selected source, or the first source if none is
 selected, with dashed rings at 0 and −20 dB. The pattern is the far field's
-shape, drawn at the source for comparison with the waves in the tank. It works
-in every workspace.
+shape, drawn at the source for comparison with the waves in the tank. It is
+available only in the Far-field workspace (greyed out elsewhere).
 
 ## 14. The waveform panel
 
@@ -883,7 +888,8 @@ Far-field workspace is set up to make the far field visible:
   (see *Where the far field starts* below).
 
 Choose **Workspace › Far field** to switch. The first time, it opens with
-the *Phased array* preset. Everything in the other workspaces works here too.
+the *Phased array* preset. Every source, detector and obstacle works here too;
+paths do not (they belong to the Doppler workspace).
 
 ### The beam pattern viewport
 
@@ -900,12 +906,33 @@ between the −3 dB points, with a dashed line along the peak direction.
 | Hz box | Off Auto: the frequency to analyse (3–100 Hz). Useful with several frequencies at once. |
 | dB / Linear | The plot's radial scale. |
 
-How it works: every wave that leaves the tank first crosses a rectangle just
-inside the absorbing edge. The simulator keeps a running average of the
-wave's amplitude and phase at the chosen frequency all round that rectangle,
-and from it calculates the field at any distance (a near-to-far-field
-transform). So the pattern is the far field of everything inside the tank:
-sources, reflectors, lenses, walls.
+**How it works.** Nothing is measured at the far-field distance itself;
+that is usually outside the tank. Instead:
+
+1. **Record on a closed line near the edge.** Every wave that leaves the
+   tank first crosses the dotted rectangle just inside the absorbing edge.
+   At every point of it (and the cells just inside and outside, for the
+   slope across it), the simulator keeps a running average of the wave's
+   amplitude and phase at the chosen frequency: a complex number *U* per
+   point, built up step by step like a lock-in amplifier.
+2. **Extend it outward mathematically.** If everything that makes waves is
+   inside a closed line, and outside it there is only open water, then the
+   wave on the line (its value and slope) fixes the wave everywhere outside,
+   out to any distance. This is the Kirchhoff–Helmholtz integral (Huygens'
+   principle made exact): each point of the line acts as a small source.
+   Very far away its form simplifies to a sum over the line, for each
+   direction θ,
+
+   F(θ) = ∑ [ −i k (r̂·n) U − ∂U/∂n ] · e^(−i k r̂·r′) · Δl
+
+   where r̂ is the direction, n the outward normal, r′ the point on the
+   line, and k = 2π/λ. The plot shows |F(θ)|, scaled so the peak is 0 dB.
+
+So the pattern is what the tank's contents would radiate into **endless open
+water**: the far field of everything inside the rectangle (sources,
+reflectors, lenses, walls), as if the tank had no edge. It is not the field
+at the receivers, and the 2D tank has cylindrical spreading, so only the
+shape (not the 1/√r fall-off) is shown.
 
 - The pattern needs a moment: waves must cross the tank and then be averaged
   over a few periods. Until then the readout says **settling…**. Any change
@@ -914,6 +941,13 @@ sources, reflectors, lenses, walls.
 - It needs **absorbing edges**; with reflective edges nothing leaves the tank
   and the viewport says so.
 - Sources must be inside the rectangle (that is, not in the absorbing border).
+  Anything outside it is not counted.
+- The absorbing edge is not perfect: the little it reflects comes back in
+  through the rectangle and shows as a faint ripple far down in the pattern
+  (around −40 dB and below).
+- The line is sampled at least six times per wavelength, and the average
+  forgets slowly (over about six periods), so a pattern follows changes
+  within a second or two of sim time.
 - Checked: a lone point source comes out round to within 0.7 dB; an 8-source
   array spaced λ/2 apart has a main lobe 12.3–12.8° wide (theory 12.7°), and
   steered to −30° points at −29° and is 14.7° wide (theory 14.7°).

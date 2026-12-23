@@ -684,3 +684,55 @@ passes nothing (it still absorbs).
 - **Not done**: a keyboard shortcut to fire every manual source at once, and
   manual chirps. Both are easy follow-ups if wanted.
 
+### Each workspace keeps its own features
+
+- **Request**: keep each workspace's functionality in that workspace and
+  disable it elsewhere; the beam pattern on the tank can stay disabled in
+  the other workspaces.
+- **Decision**: the objects themselves (sources, detectors, obstacles) stay
+  available everywhere, as decided when the Far-field workspace was added.
+  The workspace-specific *features* do not:
+  - Doppler: paths and the moving things they carry (already Doppler only).
+  - Far field: the beam pattern viewport, the beam pattern on the tank, the
+    measurement line and far-field circle, and the sources' Far-field label
+    setting. Their menu items are greyed out elsewhere, with a tooltip
+    saying where they live; `beamWanted` is false outside Far field, so no
+    far-field average runs there either.
+  - Extra viewports became per workspace (each `spaces[ws]` keeps its list
+    of viewport types). Otherwise a beam pattern pane opened in Far field
+    would follow you into Doppler. Switching workspace closes this
+    workspace's panes and opens the other's; a returning 2D viewport is
+    fitted to the tank (its zoom is not kept). Older saves had one list; it
+    goes to the workspace that was open, without a beam pattern unless that
+    was Far field.
+- **Alternatives**: hiding (not closing) foreign viewports, which kept the
+  two-pane limit confusing (a hidden pane still counted).
+
+### How the beam pattern is calculated (owner's question)
+
+Recorded here because the owner asked whether the pattern is measured in
+the far field when that lies outside the tank. It is not measured there:
+
+1. **Near-field record.** Every step, on a closed rectangle 4 cells inside
+   the absorbing layer (and the cells just outside and inside it), the
+   field is multiplied by cos ωt and sin ωt and averaged: a complex phasor U
+   per point at the chosen frequency (a running mean that becomes a leaky
+   average with a 6-period time constant). The normal derivative is the
+   central difference of the outer and inner neighbours.
+2. **Near-to-far-field transform.** By Green's theorem, if all sources and
+   scatterers are inside a closed contour and the outside is homogeneous
+   open water, the field on the contour (value and normal derivative)
+   determines the field everywhere outside. With the 2D Green's function's
+   large-r form, the far field in direction r̂ is, up to a common factor,
+   F(θ) = ∮ [ −i k (r̂·n) U − ∂U/∂n ] e^(−i k r̂·r′) dl,
+   summed every ⌊λ/6⌋ cells along the contour. |F| is normalised to its peak.
+3. **What it means.** The result is the pattern the tank's contents would
+   radiate into unbounded open water. It is exact apart from discretisation,
+   the PML's small reflections (which re-enter through the contour) and
+   transients (hence "settling…"). It ignores anything outside the contour,
+   and it is not the field at a finite distance, so receivers inside the
+   Fraunhofer circle can read differently.
+4. **Checks.** A point source is round within 0.7 dB; an 8-element λ/2
+   array is 12.3–12.4° wide (theory 12.7°); steered to 30° / −45° it points
+   within 1° and the widths match theory within 0.4° (tests/physics).
+

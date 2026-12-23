@@ -312,8 +312,8 @@ waveform only). In manual mode **Repeat every** is hidden and the **Send
 pulse** action (`sendPulse`) is shown.
 
 Every source ends with **Far-field label** (`farLabel`, default `true` in
-`SOURCE_DEFAULTS`), a checkbox shown while `RT.app` is in the Far-field
-workspace or shows a beam pattern (`app.beamWanted`). The renderer reads it
+`SOURCE_DEFAULTS`), a checkbox shown only while `RT.app` is in the Far-field
+workspace. The renderer reads it
 in `farFieldInfo()`.
 
 For paths, **Carries** comes first; with a source the source fields follow;

@@ -188,7 +188,7 @@
       // Far-field marks are clipped to the tank; their labels are drawn after
       // the clip so they can sit over the rim instead of being cut off.
       this.lateLabels = [];
-      const farMarks = app.ws === 'farfield' || app.beamWanted;
+      const farMarks = app.ws === 'farfield'; // Far-field features stay in their workspace
       if (farMarks) this.drawFarFieldDistance();
       if (app.beam.overlay && app.beamPattern) this.drawBeamOverlay(app.beamPattern);
       ctx.restore();
@@ -771,11 +771,8 @@
 
     drawFarFieldContour() {
       const app = this.app, ctx = this.ctx, T = TC();
-      // The writing is for the Far-field workspace only; elsewhere (a beam
-      // pattern shown in another workspace) just the line is drawn.
-      const words = app.ws === 'farfield';
       if (app.sim.edges !== 'absorb') {
-        if (words) this.lateLabels.push(['beam pattern needs absorbing edges', this.ox + 8, this.oy + 18, T.accent]);
+        this.lateLabels.push(['beam pattern needs absorbing edges', this.ox + 8, this.oy + 18, T.accent]);
         return;
       }
       const { x0, y0, x1, y1 } = this.farFieldContourRect();
@@ -785,7 +782,6 @@
       ctx.globalAlpha = 1; ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = T.accent;
       ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       ctx.restore();
-      if (!words) return;
       // Bottom-right corner of the contour (the scale bar sits bottom-left).
       const text = 'beam pattern measured on this line';
       ctx.font = T.font;

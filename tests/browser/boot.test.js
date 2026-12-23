@@ -51,6 +51,8 @@ test('every theme applies and the page keeps drawing', () => withPage(async (pag
 }));
 
 test('extra viewports: a 2D view and a beam pattern, then close them', () => withPage(async (page, h) => {
+  await h.menu('Workspace', 'Far field');
+  await h.menu('View', 'Close extra viewports'); // the beam pattern that opens on the first visit
   await h.menu('View', 'Add viewport', '2D view');
   await h.menu('View', 'Add viewport', 'Beam pattern');
   assert.equal(await h.ev(() => RT.app.viewports.length), 2);

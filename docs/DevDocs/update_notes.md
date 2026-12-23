@@ -9,9 +9,30 @@ by a later update.
 
 ## This repository (`tahmeedKENJI/Ripple_Tank_Simulator`)
 
+### 2026-12-23: Workspace features stay in their workspace (`development_claude`)
+
+Commit "Keep each workspace's features in it; per-workspace viewports".
+
+- Far-field features (beam pattern viewport, beam pattern on the tank,
+  measurement line, far-field circle, the Far-field label setting) work
+  only in the Far-field workspace; their menu items are greyed out
+  elsewhere. Paths stay Doppler only.
+- Each workspace has its own extra viewports, restored when you come back
+  and after a reload. Older saves are converted.
+- Manual: a fuller explanation of how the beam pattern is calculated (a
+  near-to-far-field transform from the dotted line, not a measurement at the
+  far-field distance). Code explanations for `app.js`, `render2d.js` and
+  `objects.js`; design process.
+- Verified: new regression tests (menu items disabled per workspace, no
+  far-field drawing or averaging outside Far field, per-workspace viewports
+  across switches and a reload, conversion of an older save), each failing
+  on the previous code; the three tests that used far-field features in
+  other workspaces were updated. Unit, regression, browser and stress suites
+  pass (117 tests); physics unchanged (no solver change).
+
 ### 2026-12-23: Manual pulses (`development_claude`)
 
-Commit "Manual pulses: a Pulses setting and a Send pulse button".
+Commit `29d755b` "Manual pulses: a Pulses setting and a Send pulse button".
 
 - Pulse sources have a **Pulses** setting: Automatic (repeat) or Manual
   (trigger). In manual mode a **Send pulse** button in the Properties panel

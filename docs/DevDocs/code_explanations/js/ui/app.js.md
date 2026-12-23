@@ -107,7 +107,7 @@ exposed as `RT.app` (handy in the browser console and in test scripts).
 
 | Method | What it does |
 |---|---|
-| `enterWorkspace(ws)` | Make `ws` active without storing the current one: cancel any drawing, point `objects` at its list, clear the selection and hovers, set `body[data-ws]` and `#wsBadge`, retitle tool buttons whose key differs per workspace (`data-keys`, three keys in `WS_ORDER`; original title kept in `data-base`), drop a path tool outside the Doppler workspace, resize the tank, invalidate curves, flag rebuilds, reset waves, sync the recorder, select the Select tool, rebuild the panel. |
+| `enterWorkspace(ws)` | Make `ws` active without storing the current one: cancel any drawing, close the extra viewports (`closeViewports`) and open the new workspace's (`spaces[ws].viewports`), point `objects` at its list, clear the selection and hovers, set `body[data-ws]` and `#wsBadge`, retitle tool buttons whose key differs per workspace (`data-keys`, three keys in `WS_ORDER`; original title kept in `data-base`), drop a path tool outside the Doppler workspace, resize the tank, invalidate curves, flag rebuilds, reset waves, sync the recorder, select the Select tool, rebuild the panel. |
 | `setWorkspace(ws)` | Store the current workspace's objects and size in `spaces`, then `enterWorkspace(ws)`. On the first visit to an empty workspace, load its default preset; on the first visit to the far-field workspace, also add a beam pattern viewport if there is none. |
 | `workspacePresets()` | `[key, preset]` pairs for the active workspace (by the preset's `ws`, default `'tank'`). |
 
@@ -166,7 +166,7 @@ by handle drags, Q/E and the inspector's rotation slider (`snapAngle`).
 
 | Method | What it does |
 |---|---|
-| `snapshot()` | JSON `{ v: 2, ws, spaces: { tank, doppler, farfield: { tank, objects, visited } }, names, speed, gain, edges, waveSpeed, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid, viewports, beam, curveShape }`. Objects are saved without `color` and `start`; polylines, movers and the far-field average are not saved. |
+| `snapshot()` | JSON `{ v: 2, ws, spaces: { tank, doppler, farfield: { tank, objects, visited, viewports } }, names, speed, gain, edges, waveSpeed, scopeSpan, scopeRange, scopeFixed, colors, view, running, grid, beam, curveShape }`. `viewports` is per workspace (types, `'2d'` / `'beam'`); `restoreScene` gives an older save's single top-level list to the workspace that was open, and drops a beam viewport outside Far field. Objects are saved without `color` and `start`; polylines, movers and the far-field average are not saved. |
 | `save()` | Writes the snapshot to `localStorage['rt.scene']` if it differs from `lastSaved` (skipped while `noSave`). Storage errors are ignored. |
 | `readSaved()` | Parses `rt.scene`; accepts `v: 1` or `v: 2`. |
 | `applySavedSettings(s)` | Validates and applies speed, gain, span, range, fixed value, edges, wave speed (through `RT.setWaveSpeed`, before the recorder and scope are created, so they get the right history length), grid (including `show`), beam settings and curve shape. |
@@ -181,7 +181,7 @@ presets).
 | Method | What it does |
 |---|---|
 | `rebuild()` | Resets the far-field average if anything is dirty; rasterises if `mediumDirty` (then re-stamps moving obstacles); builds emitters if `elementsDirty`. |
-| `beamWanted` (getter) | True when a beam viewport is open or the overlay is on. |
+| `beamWanted` (getter) | True in the Far-field workspace when a beam viewport is open or the overlay is on; always false in other workspaces (far-field features stay in their workspace). |
 | `beamFreq()` | The beam pattern's frequency: with `auto`, the selected source's (or the first source's) main frequency; else `beam.freq`. |
 | `advance(steps)` | `rebuild()`, set the far-field frequency if wanted, then `steps` × (`paths.advanceAll`, `sim.step()`, `recorder.record()`, `farfield.accumulate()` if wanted). |
 | `frame(now)` | Asks for the next frame first, then runs `frameBody(now)` inside `try`/`catch`: an error is logged to the console once (per distinct message) and kept in `lastError`, and the animation goes on. Before this, one throwing object stopped the loop for good, and the page looked frozen. The tests fail on any `lastError`. |
@@ -193,9 +193,10 @@ presets).
 |---|---|
 | `views2d()` | The main 2D view and every extra 2D viewport's renderer. |
 | `setView(v)` | Shows or hides the main 2D and 3D views, resizes. |
-| `addViewport(type)` | Appends an extra viewport (`.view.extra`, at most two) with a title bar. `'2d'`: a new `RT.Render2D` with the current wave colours, bound with `bindCanvas`, and a Fit button. `'beam'`: an `RT.BeamView` with controls for Auto, the frequency and the scale, kept in step with the app every 0.5 s (`sync`). Resets the far-field average and resizes. |
+| `addViewport(type)` | Appends an extra viewport (`.view.extra`, at most two per workspace) with a title bar. A `'beam'` viewport is refused outside the Far-field workspace. `'2d'`: a new `RT.Render2D` with the current wave colours, bound with `bindCanvas`, and a Fit button. `'beam'`: an `RT.BeamView` with controls for Auto, the frequency and the scale, kept in step with the app every 0.5 s (`sync`). Resets the far-field average and resizes. |
 | `removeViewport(vp)` | Removes it (the pointer's view falls back to the main one if needed). |
 | `setTool(t)` | Cancels a draft if the tool changes, clears the cursor, highlights the tool's buttons, sets the cursor on every 2D view, shows the tool's hint (the curve shape's hint for curve arrays); the lens tool sets the material menu to Refractive. |
+| `closeViewports()` | Removes every extra viewport's pane (on a workspace switch); the list of types stays in `spaces[ws].viewports`. |
 | `sendPulse(o)` | Properties › Send pulse: `objects.trigger(o, sim.time)`. While paused the pulse waits for Play. `resetWaves()` clears every source's triggers. |
 | `addViewport` / `removeViewport` / beam overlay toggle | Each also calls `inspector.refresh()`, since the source's Far-field label row shows only while a beam pattern does (or in the Far-field workspace). |
 | `setCurveShape(shape)` | Sets `curveShape`, highlights both curve rows, refreshes the hint. Clicking a row's shape also calls `setTool` with the row's `data-for` tool. |

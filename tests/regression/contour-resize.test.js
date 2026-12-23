@@ -35,13 +35,10 @@ test('"beam pattern measured on this line" is written only in the Far-field work
   assert.ok((await labels(h)).includes('beam pattern measured on this line'), 'missing in Far field');
   for (const ws of ['Stationary', 'Doppler']) {
     await h.menu('Workspace', ws);
-    await h.menu('View', 'Add viewport', 'Beam pattern'); // the line still shows here, without words
     const seen = await labels(h);
     assert.ok(!seen.includes('beam pattern measured on this line'), `written in ${ws}`);
-    await h.menu('View', 'Close extra viewports');
+    await page.click('[data-edges="reflect"]');
+    assert.ok(!(await labels(h)).includes('beam pattern needs absorbing edges'), `edge note in ${ws}`);
+    await page.click('[data-edges="absorb"]');
   }
-  await h.menu('Workspace', 'Stationary');
-  await h.menu('View', 'Beam pattern on the tank');
-  await page.click('[data-edges="reflect"]');
-  assert.ok(!(await labels(h)).includes('beam pattern needs absorbing edges'), 'edge note outside Far field');
 }));

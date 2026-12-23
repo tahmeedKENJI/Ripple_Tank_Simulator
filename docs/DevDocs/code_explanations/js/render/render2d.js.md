@@ -67,8 +67,7 @@ so each cell becomes a smooth patch at any zoom.
 4. Objects, clipped to the tank, sorted obstacles → paths → sources →
    receivers, via `drawObject(o, app.isSelected(o), hovered)`; then the curve
    being drawn (`drawDraft`); the draw cursor if it belongs to this view
-   (`drawCursor`); in the far-field workspace, or whenever a beam pattern is
-   wanted (`app.beamWanted`), the measurement contour
+   (`drawCursor`); in the Far-field workspace only, the measurement contour
    and the far-field circle (`drawFarFieldDistance`); and the beam pattern
    overlay if it is on (`drawBeamOverlay`). The measurement contour
    (`drawFarFieldContour`) is drawn just after the clip is removed. The far-field
@@ -147,10 +146,10 @@ inside the view (shifted left or down if they would run off an edge).
 - `drawFarFieldContour()`: that rectangle (the one the transform samples,
   `RT.farfieldContour`), dotted accent over a halo. It is drawn after the
   tank clip, because during an outward drag it reaches past the current rim.
-  In the Far-field workspace only, it is labelled "beam pattern measured on
-  this line" in its bottom-right corner (the scale bar is bottom-left), and
-  with reflecting edges it says instead that the beam pattern needs
-  absorbing edges. In other workspaces only the line is drawn.
+  It is labelled "beam pattern measured on this line" in its bottom-right
+  corner (the scale bar is bottom-left); with reflecting edges it says
+  instead that the beam pattern needs absorbing edges. Like every far-field
+  mark it is drawn only in the Far-field workspace.
 - `drawBeamOverlay(pat)`: the beam pattern (dB, 0 to −40) as a filled curve
   centred on the selected source (or the first source), 0 dB at 0.4 × the
   tank's smaller side, with dashed rings at 0 and −20 dB and a label giving

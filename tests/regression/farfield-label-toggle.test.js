@@ -35,12 +35,12 @@ test('the Far-field label checkbox hides and shows the writing, selected or not,
   assert.ok((await farLabels(h)).length > 0, 'label not back');
 }));
 
-test('the checkbox shows only where the far-field marks are drawn', () => withPage(async (page, h) => {
-  await h.ev(() => { const A = RT.app; const s = A.objects.find((o) => o.kind === 'source'); A.select(s); });
+test('the checkbox shows only in the Far-field workspace', () => withPage(async (page, h) => {
   const box = '#inspector [data-check="farLabel"]';
-  assert.equal(await page.isVisible(box), false, 'shown in Stationary without a beam pattern');
-  await h.menu('View', 'Add viewport', 'Beam pattern');
-  assert.equal(await page.isVisible(box), true, 'hidden while a beam pattern is shown');
-  await h.menu('View', 'Close extra viewports');
-  assert.equal(await page.isVisible(box), false);
+  const selectSource = () => h.ev(() => { const A = RT.app; A.select(A.objects.find((o) => o.kind === 'source')); });
+  for (const [ws, want] of [['Stationary', false], ['Doppler', false], ['Far field', true]]) {
+    await h.menu('Workspace', ws);
+    await selectSource();
+    assert.equal(await page.isVisible(box), want, ws);
+  }
 }));

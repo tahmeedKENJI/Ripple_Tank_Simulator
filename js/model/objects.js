@@ -1012,8 +1012,8 @@
       f.push({ key: 'angleDeg', label: 'Rotation', unit: '°', min: -180, max: 180, step: 1 });
     }
     // Checkbox (check: true), last: the far-field circle's label for a source.
-    // Offered wherever the far-field marks are drawn.
-    if (o.kind === 'source') f.push({ key: 'farLabel', label: 'Far-field label', check: true, showIf: () => !!(RT.app && (RT.app.ws === 'farfield' || RT.app.beamWanted)) });
+    // Offered only in the Far-field workspace, where the marks are drawn.
+    if (o.kind === 'source') f.push({ key: 'farLabel', label: 'Far-field label', check: true, showIf: () => !!(RT.app && RT.app.ws === 'farfield') });
     return f;
   }
 
